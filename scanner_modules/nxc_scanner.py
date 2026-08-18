@@ -5,6 +5,84 @@ import signal
 import subprocess
 from .runner import fix_permissions
 
+# NetExec >= 1.3.0 compatibility notes (tested against 1.5.1):
+# - "nxc smb --users/--groups" REMOVED -> use "nxc ldap --users/--groups"
+# - [REMOVED] modules and their replacements:
+#     ntlm_reflection   -> enum_cve
+#     dfscoerce         -> coerce_plus
+#     petitpotam        -> coerce_plus
+#     printerbug        -> coerce_plus
+#     shadowcoerce      -> coerce_plus
+#     efsr_spray        -> coerce_plus (activates EFS automatically)
+#     ldap-checker      -> native (shown in LDAP banner)
+#     enum_trusts       -> --dc-list flag
+#     pso               -> --pso flag
+#     group-mem         -> --groups "<GROUP>" flag
+
+# SMB modules that can run without credentials (null session friendly)
+SMB_ANON_MODULES = [
+    "enum_ca",
+    "enum_cve",
+    "ioxidresolver",
+    "smbghost",
+    "spooler",
+    "webdav",
+]
+
+# SMB modules that require credentials
+SMB_AUTH_MODULES = [
+    "aws-credentials",
+    "enum_av",
+    "ms17-010",
+    "printnightmare",
+    "remove-mic",
+    "sccm-recon6",
+    "timeroast",
+]
+
+# LDAP modules that often work unauthenticated (null session)
+LDAP_ANON_MODULES = [
+    "adcs",
+    "get-desc-users",
+    "get-network",
+    "get-unixUserPassword",
+    "get-userPassword",
+    "maq",
+    "obsolete",
+    "sccm",
+    "subnets",
+    "user-desc",
+]
+
+# LDAP modules that require credentials
+LDAP_AUTH_MODULES = [
+    "laps",
+    "pre2k",
+]
+
+# DC-only modules (run only against Domain Controllers, require credentials)
+DC_MODULES = [
+    "badsuccessor",        # DMSA takeover (CVE-2025-53319)
+    "dump-computers",
+    "gpp_autologin",
+    "gpp_password",
+    "gpp_privileges",
+    "nopac",               # CVE-2021-42278/42287
+    "resetnightmare",      # CVE-2026-27912
+    "zerologon",           # CVE-2020-1472
+]
+
+
+# Modules that actively attack/modify targets - only run when opsec_safe=false
+OPSEC_UNSAFE_MODULES = [
+    "resetnightmare",   # resets account passwords (CVE-2026-27912)
+    "zerologon",        # CVE-2020-1472 (check only, but very noisy)
+    "timeroast",        # requests password hashes via NTP
+    "pre2k",            # obtains TGTs for pre-created computers
+    "nopac",            # CVE-2021-42278/42287 (check)
+    "badsuccessor",     # DMSA takeover check
+]
+
 
 class NxcRunner:
     def __init__(self, config_file, inventory_file, checkpoint_file):
@@ -20,6 +98,7 @@ class NxcRunner:
         self.domain = self.config.get('domain', '')
         self.opsec_safe = self.config.get('opsec_safe', False)
         self.timeout = self.config.get('nxc_timeout', 0) or 0
+        self.nxc_threads = self.config.get('nxc_threads', 100)
 
         base_output_dir = self.config.get('output_dir', 'scans')
         firm_name = self.config.get('firm_name', 'default')
@@ -83,9 +162,8 @@ class NxcRunner:
             print(f"Skipping already completed scan: {scan_id}")
             return
 
-        full_cmd = list(cmd_args) + ["--log", log_file]
+        full_cmd = list(cmd_args) + ["--log", log_file, "-t", str(self.nxc_threads), "--no-progress"]
         print(f"Running: {' '.join(shlex.quote(c) for c in full_cmd)}")
-
         if dry_run:
             return
 
@@ -154,7 +232,7 @@ class NxcRunner:
     def is_dc(self, ip, inventory):
         info = inventory.get(ip, {})
         tcp_ports = info.get('tcp', [])
-        # Check for 445, 88, 389
+        # Heuristic: DCs expose SMB + Kerberos + LDAP
         return 445 in tcp_ports and 88 in tcp_ports and 389 in tcp_ports
 
     def run_scan(self, dry_run=False, force=False):
@@ -172,8 +250,8 @@ class NxcRunner:
         if smb_targets:
             self.scan_smb(smb_targets, inventory, dry_run, force)
 
-        # LDAP (389)
-        ldap_targets = self.get_targets_for_port(389)
+        # LDAP (389/636)
+        ldap_targets = self.get_targets_for_port(389) + self.get_targets_for_port(636)
         if ldap_targets:
             self.scan_ldap(ldap_targets, dry_run, force)
 
@@ -215,78 +293,91 @@ class NxcRunner:
     def scan_smb(self, targets, inventory, dry_run, force=False):
         base_log = os.path.join(self.output_dir, "nxc_smb")
 
-        # Auth Types
-        # Empty Auth
-        self.run_command(["nxc", "smb", *targets, "--users"], f"{base_log}_empty_users.txt", dry_run, force)
-        self.run_command(["nxc", "smb", *targets, "--groups"], f"{base_log}_empty_groups.txt", dry_run, force)
-        self.run_command(["nxc", "smb", *targets, "--shares"], f"{base_log}_empty_shares.txt", dry_run, force)
+        # ---- 1. Anonymous / null session checks (no creds needed) ----
+        self.run_command(["nxc", "smb", *targets, "--shares"], f"{base_log}_anon_shares.txt", dry_run, force)
+        self.run_command(["nxc", "smb", *targets, "--pass-pol"], f"{base_log}_anon_passpol.txt", dry_run, force)
+        self.run_command(["nxc", "smb", *targets, "--smb-sessions"], f"{base_log}_anon_sessions.txt", dry_run, force)
+        self.run_command(["nxc", "smb", *targets, "--gen-relay-list", f"{base_log}_relay_list.txt"], f"{base_log}_genrelaylist.txt", dry_run, force)
 
-        # Null Auth
-        self.run_command(["nxc", "smb", *targets, "-u", "", "-p", "", "--users"], f"{base_log}_null_users.txt", dry_run, force)
-        self.run_command(["nxc", "smb", *targets, "-u", "", "-p", "", "--groups"], f"{base_log}_null_groups.txt", dry_run, force)
+        for module in SMB_ANON_MODULES:
+            self.run_command(["nxc", "smb", *targets, "-M", module], f"{base_log}_anon_{module}.txt", dry_run, force)
+
+        # ---- 2. Null session (empty user/pass) ----
         self.run_command(["nxc", "smb", *targets, "-u", "", "-p", "", "--shares"], f"{base_log}_null_shares.txt", dry_run, force)
+        self.run_command(["nxc", "smb", *targets, "-u", "", "-p", "", "--pass-pol"], f"{base_log}_null_passpol.txt", dry_run, force)
 
-        # Guest Auth
-        self.run_command(["nxc", "smb", *targets, "-u", "doesnotexist", "-p", "", "--users"], f"{base_log}_guest_users.txt", dry_run, force)
-        self.run_command(["nxc", "smb", *targets, "-u", "doesnotexist", "-p", "", "--groups"], f"{base_log}_guest_groups.txt", dry_run, force)
+        # ---- 3. Guest session ----
         self.run_command(["nxc", "smb", *targets, "-u", "doesnotexist", "-p", "", "--shares"], f"{base_log}_guest_shares.txt", dry_run, force)
 
-        # User Auth (if creds provided)
-        if self.username:
-            creds = self._get_creds_args()
+        # NOTE: --users / --groups moved from SMB to LDAP in NetExec >= 1.3.0
+        # (handled in scan_ldap below)
 
-            self.run_command(["nxc", "smb", *targets, *creds, "--users"], f"{base_log}_user_users.txt", dry_run, force)
-            self.run_command(["nxc", "smb", *targets, *creds, "--groups"], f"{base_log}_user_groups.txt", dry_run, force)
-            self.run_command(["nxc", "smb", *targets, *creds, "--shares"], f"{base_log}_user_shares.txt", dry_run, force)
-
-            # Extended Modules
-            modules = [
-                "enum_av", "enum_ca", "ioxidresolver", "ms17-010", "ntlm_reflection",
-                "printnightmare", "remove-mic", "sccm-recon6", "smbghost", "spooler",
-                "webdav", "aws-credentials", "timeroast"
-            ]
-
-            for module in modules:
-                self.run_command(["nxc", "smb", *targets, *creds, "-M", module], f"{base_log}_{module}.txt", dry_run, force)
-
-            # DC Specific Modules
-            dc_targets = [ip for ip in targets if self.is_dc(ip, inventory)]
-            if dc_targets:
-                dc_modules = [
-                    "gpp_privileges", "nopac", "zerologon", "gpp_autologin", "gpp_password"
-                ]
-                for module in dc_modules:
-                    self.run_command(["nxc", "smb", *dc_targets, *creds, "-M", module], f"{base_log}_dc_{module}.txt", dry_run, force)
-
-    def scan_ldap(self, targets, dry_run, force=False):
         if not self.username:
             return
 
         creds = self._get_creds_args()
+
+        # ---- 4. Authenticated enumeration ----
+        self.run_command(["nxc", "smb", *targets, *creds, "--shares"], f"{base_log}_user_shares.txt", dry_run, force)
+        self.run_command(["nxc", "smb", *targets, *creds, "--pass-pol"], f"{base_log}_user_passpol.txt", dry_run, force)
+        self.run_command(["nxc", "smb", *targets, *creds, "--smb-sessions"], f"{base_log}_user_sessions.txt", dry_run, force)
+        self.run_command(["nxc", "smb", *targets, *creds, "--loggedon-users"], f"{base_log}_loggedon_users.txt", dry_run, force)
+        self.run_command(["nxc", "smb", *targets, *creds, "--rid-brute", "4000"], f"{base_log}_ridbrute.txt", dry_run, force)
+        self.run_command(["nxc", "smb", *targets, *creds, "--disks"], f"{base_log}_disks.txt", dry_run, force)
+        self.run_command(["nxc", "smb", *targets, *creds, "--interfaces"], f"{base_log}_interfaces.txt", dry_run, force)
+
+        for module in SMB_AUTH_MODULES:
+            if self.opsec_safe and module in OPSEC_UNSAFE_MODULES:
+                print(f"[opsec_safe] Skipping noisy module: {module}")
+                continue
+            self.run_command(["nxc", "smb", *targets, *creds, "-M", module], f"{base_log}_{module}.txt", dry_run, force)
+
+        # ---- 5. DC specific modules ----
+        dc_targets = [ip for ip in targets if self.is_dc(ip, inventory)]
+        if dc_targets:
+            for module in DC_MODULES:
+                if self.opsec_safe and module in OPSEC_UNSAFE_MODULES:
+                    print(f"[opsec_safe] Skipping noisy module: {module}")
+                    continue
+                self.run_command(["nxc", "smb", *dc_targets, *creds, "-M", module], f"{base_log}_dc_{module}.txt", dry_run, force)
+
+    def scan_ldap(self, targets, dry_run, force=False):
         base_log = os.path.join(self.output_dir, "nxc_ldap")
 
-        # Core Modules
-        self.run_command(["nxc", "ldap", *targets, *creds, "--kerberoasting", f"{base_log}_kerberoasting.txt"], f"{base_log}_kerberoasting_log.txt", dry_run, force)
+        # ---- 1. Unauthenticated checks (work with null session) ----
+        # LDAP signing / channel binding is now shown natively in the banner
+        self.run_command(["nxc", "ldap", *targets], f"{base_log}_anon_banner.txt", dry_run, force)
+
+        for module in LDAP_ANON_MODULES:
+            self.run_command(["nxc", "ldap", *targets, "-M", module], f"{base_log}_anon_{module}.txt", dry_run, force)
+
+        if not self.username:
+            return
+
+        creds = self._get_creds_args()
+
+        # ---- 2. Domain user/group enumeration (moved here from SMB) ----
+        self.run_command(["nxc", "ldap", *targets, *creds, "--users"], f"{base_log}_users.txt", dry_run, force)
+        self.run_command(["nxc", "ldap", *targets, *creds, "--groups"], f"{base_log}_groups.txt", dry_run, force)
+        self.run_command(["nxc", "ldap", *targets, *creds, "--computers"], f"{base_log}_computers.txt", dry_run, force)
+        self.run_command(["nxc", "ldap", *targets, *creds, "--active-users"], f"{base_log}_active_users.txt", dry_run, force)
+        self.run_command(["nxc", "ldap", *targets, *creds, "--admin-count"], f"{base_log}_admincount.txt", dry_run, force)
+        self.run_command(["nxc", "ldap", *targets, *creds, "--dc-list"], f"{base_log}_dclist.txt", dry_run, force)
+        self.run_command(["nxc", "ldap", *targets, *creds, "--get-sid"], f"{base_log}_getsid.txt", dry_run, force)
+        self.run_command(["nxc", "ldap", *targets, *creds, "--find-delegation"], f"{base_log}_finddelegation.txt", dry_run, force)
+        self.run_command(["nxc", "ldap", *targets, *creds, "--trusted-for-delegation"], f"{base_log}_trustedfordelegation.txt", dry_run, force)
+        self.run_command(["nxc", "ldap", *targets, *creds, "--password-not-required"], f"{base_log}_passwordnotrequired.txt", dry_run, force)
+        self.run_command(["nxc", "ldap", *targets, *creds, "--pso"], f"{base_log}_pso.txt", dry_run, force)
+
+        # Kerberos attacks (hash output files)
+        self.run_command(["nxc", "ldap", *targets, *creds, "--kerberoasting", f"{base_log}_kerberoast.txt"], f"{base_log}_kerberoasting_log.txt", dry_run, force)
         self.run_command(["nxc", "ldap", *targets, *creds, "--asreproast", f"{base_log}_asreproast.txt"], f"{base_log}_asreproast_log.txt", dry_run, force)
 
-        core_flags = [
-            "--find-delegation", "--trusted-for-delegation", "--password-not-required",
-            "--admin-count", "--dc-list", "--get-sid"
-        ]
-
-        for flag in core_flags:
-            flag_name = flag.replace("--", "")
-            self.run_command(["nxc", "ldap", *targets, *creds, flag], f"{base_log}_{flag_name}.txt", dry_run, force)
-
-        # Extended Modules
-        modules = [
-            "adcs", "enum_trusts", "find-computer", "get-desc-users", "get-network",
-            "get-unixUserPassword", "get-userPassword", "groupmembership", "laps",
-            "ldap-checker", "maq", "obsolete", "pre2k", "pso", "sccm", "subnets",
-            "user-desc", "whoami"
-        ]
-
-        for module in modules:
+        # ---- 3. Authenticated modules ----
+        for module in LDAP_AUTH_MODULES:
+            if self.opsec_safe and module in OPSEC_UNSAFE_MODULES:
+                print(f"[opsec_safe] Skipping noisy module: {module}")
+                continue
             self.run_command(["nxc", "ldap", *targets, *creds, "-M", module], f"{base_log}_{module}.txt", dry_run, force)
 
     def scan_protocol(self, protocol, targets, dry_run, ignore_domain=False, force=False):
@@ -296,3 +387,21 @@ class NxcRunner:
         creds = self._get_creds_args(ignore_domain=ignore_domain)
         base_log = os.path.join(self.output_dir, f"nxc_{protocol}")
         self.run_command(["nxc", protocol, *targets, *creds], f"{base_log}_login.txt", dry_run, force)
+
+        # MSSQL extra enumeration
+        if protocol == 'mssql':
+            modules = [
+                "enum_logins",
+                "enum_links",
+                "mssql_cbt",
+                "mssql_priv",
+                "mssql_dumper",
+            ]
+            for module in modules:
+                self.run_command(["nxc", "mssql", *targets, *creds, "-M", module], f"{base_log}_{module}.txt", dry_run, force)
+
+        # WinRM extra enumeration
+        if protocol == 'winrm':
+            self.run_command(["nxc", "winrm", *targets, *creds, "--wmi-query", "SELECT * FROM Win32_ComputerSystem"], f"{base_log}_compsys.txt", dry_run, force)
+
+        print(f"NetExec {protocol} phase complete.")
