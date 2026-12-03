@@ -270,7 +270,8 @@ class ScanRunner:
                     finally:
                         if has_sigquit and prev_sigquit is not None:
                             signal.signal(signal.SIGQUIT, prev_sigquit)
-                        signal.signal(signal.SIGTERM, prev_term)
+                        if prev_term is not None:
+                            signal.signal(signal.SIGTERM, prev_term)
                         if hasattr(signal, 'SIGHUP') and prev_hup is not None:
                             signal.signal(signal.SIGHUP, prev_hup)
 

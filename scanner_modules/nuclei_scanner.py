@@ -34,16 +34,23 @@ class NucleiRunner:
     def _load_checkpoint(self):
         if not os.path.exists(self.checkpoint_file):
             return {'completed_scans': []}
-        with open(self.checkpoint_file, 'r') as f:
-            cp = json.load(f)
+        try:
+            with open(self.checkpoint_file, 'r') as f:
+                cp = json.load(f)
+        except (json.JSONDecodeError, ValueError):
+            # shared checkpoint file: tolerate a sibling's truncated save
+            return {'completed_scans': []}
         # normalize like runner/nmap: valid JSON of wrong shape must not crash the phase
         if not isinstance(cp, dict) or 'completed_scans' not in cp:
             return {'completed_scans': []}
         return cp
 
     def _save_checkpoint(self):
-        with open(self.checkpoint_file, 'w') as f:
+        # atomic: SIGQUIT mid-save must not truncate the shared checkpoint
+        tmp = self.checkpoint_file + '.tmp'
+        with open(tmp, 'w') as f:
             json.dump(self.checkpoint, f, indent=4)
+        os.replace(tmp, self.checkpoint_file)
         fix_permissions(self.checkpoint_file)
 
     def _format_host_for_url(self, host):
@@ -227,6 +234,13 @@ class NucleiRunner:
         try:
             if has_sigquit:
                 signal.signal(signal.SIGQUIT, _on_sigquit)
+            # detached children orphan on TERM/HUP and keep writing the same
+            # -o output files; kill the group on any fatal signal
+            prev_term = signal.getsignal(signal.SIGTERM)
+            prev_hup = signal.getsignal(signal.SIGHUP) if hasattr(signal, 'SIGHUP') else None
+            signal.signal(signal.SIGTERM, _on_sigquit)
+            if hasattr(signal, 'SIGHUP'):
+                signal.signal(signal.SIGHUP, _on_sigquit)
 
             proc = subprocess.Popen(
                 cmd,
@@ -273,5 +287,9 @@ class NucleiRunner:
         finally:
             if has_sigquit and prev_sigquit is not None:
                 signal.signal(signal.SIGQUIT, prev_sigquit)
+            if prev_term is not None:
+                signal.signal(signal.SIGTERM, prev_term)
+            if hasattr(signal, 'SIGHUP') and prev_hup is not None:
+                signal.signal(signal.SIGHUP, prev_hup)
 
         print("Nuclei scan phase complete.")

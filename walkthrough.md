@@ -148,7 +148,7 @@ Generates the HTML findings report from scan output.
 Exports findings in PwnDoc-NG `create_finding` JSON format for the SyberTürk report template.
 
 ```bash
-./vuln_scanner.py export [--firm "MyFirm"] [--all] [--output pwndoc_findings.json]
+./vuln_scanner.py export [--firm "MyFirm"] [--output pwndoc_findings.json]
 ```
 *   **Output**: `scans/<firm>/pwndoc_findings.json` (one payload per finding group)
 *   Info-severity findings are excluded; each payload carries `title`, `priority` (PwnDoc 1-4), `cvssv3`, `vulnType`, HTML `description`/`observation`/`remediation`/`poc`, CVE `references`, `scope`, and the five finding-level `customFields` (`isetkisi`, `kokneden`, `erisimnoktasi`, `kullaniciprofili`, `basari_durumu`) as `{customField, text}` entries matching the fork API.

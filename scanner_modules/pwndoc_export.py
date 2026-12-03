@@ -148,6 +148,10 @@ def _collect_groups(firm_dir, kinds):
             filepath = os.path.join(firm_dir, filename)
             if not os.path.isfile(filepath):
                 continue
+            # raw tool-output dumps (relay lists, hash files) are not scan logs;
+            # mirrors reporter.generate_report's skip list
+            if filename.endswith(('_relay_list.txt', '_kerberoast.txt', '_asreproast.txt')):
+                continue
             if kind == 'nmap' and filename.endswith('.xml'):
                 reporter.parse_nmap_xml(filepath)
             elif kind == 'msf' and filename.startswith('msf_results_') and filename.endswith('.txt'):

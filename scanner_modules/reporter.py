@@ -381,7 +381,13 @@ class HTMLReporter:
             filename = os.path.basename(txt_file)
             # Try to extract info from filename: msf_results_<port>_<module>.txt
             parts = filename.replace('msf_results_', '').replace('.txt', '').split('_', 1)
-            port = f"{parts[0]}/tcp" if parts else 'unknown'
+            port = 'unknown'
+            if parts:
+                # UDP-only ports (per nmap inventory) must not be mislabeled /tcp
+                if f"{parts[0]}/udp" in self.data['ports'] and f"{parts[0]}/tcp" not in self.data['ports']:
+                    port = f"{parts[0]}/udp"
+                else:
+                    port = f"{parts[0]}/tcp"
             module = parts[1] if len(parts) > 1 else 'unknown'
             
             with open(txt_file, 'r', errors='ignore') as f:
@@ -469,7 +475,7 @@ class HTMLReporter:
                 
             full_output = textwrap.dedent(content.expandtabs()).strip()
             lines = full_output.splitlines()
-            
+
             if not lines:
                 return
 
@@ -494,18 +500,25 @@ class HTMLReporter:
                 if not line.strip():
                     continue
 
+                # 1b. Drop nxc invocation headers from re-runs (--log appends): the
+                # "[date time]> nxc smb ... -u admin -p Secret" command line repeats
+                # mid-file after --force/crash-resume and leaks credentials otherwise
+                if re.match(r'^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]>', line):
+                    continue
+
                 # 2. Filter informational lines
-                # "if protocol ... and smb.py ... and [*] ... skip"
-                if protocol.lower() in line.lower() and '.py' in line and '[*]' in line:
+                # filename protocol lies for dc-ldap (nxc_smb_dc_*) and winrm-compsys
+                # (smb.py content) logs, so key on the nxc "module.py:NNN - " prefix
+                if '.py:' in line and '[*]' in line:
                     continue
 
                 # 3. Filter failed attempts and errors
                 if '[-]' in line or 'ERROR' in line:
                     continue
 
-                # 4. Filter specific SMB success with provided username or null user
-                # "if protocol smb ... and smb.py ... and [+] ... and (\username: or \:) ... skip"
-                if protocol.lower() == 'smb' and '.py' in line and '[+]' in line:
+                # 4. Filter auth-success lines echoing credentials (smb.py logs the
+                # cleartext password; fires for any proto/*.py content)
+                if '.py:' in line and '[+]' in line:
                     # Check for \username: pattern
                     if target_username and f"\\{target_username}:" in line:
                         continue
