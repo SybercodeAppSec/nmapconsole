@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 import argparse
 import sys
 import os
@@ -108,6 +109,13 @@ def main():
     report_parser.add_argument('--firm', help='Specific firm to report on')
     report_parser.add_argument('--all', action='store_true', help='Generate reports for all firms')
     report_parser.add_argument('--config', default='config.json', help='Configuration file')
+
+    # Export Command
+    export_parser = subparsers.add_parser('export', help='Export findings as PwnDoc-NG JSON')
+    export_parser.add_argument('--output', help='Output file (default: <firm_dir>/pwndoc_findings.json)')
+    export_parser.add_argument('--firm', help='Specific firm to export')
+    export_parser.add_argument('--all', action='store_true', help='Export findings for all firms')
+    export_parser.add_argument('--config', default='config.json', help='Configuration file')
 
     # Serve Command
     serve_parser = subparsers.add_parser('serve', help='Serve HTML report and API')
@@ -281,13 +289,50 @@ def main():
                 sys.exit(1)
                 
             print(f"No firm specified. Generating reports for all {len(firms)} firms found in {base_output_dir}...")
-            
+
             for firm in firms:
                 firm_dir = os.path.join(base_output_dir, firm)
                 output_file = f"scan_report_{firm}.html"
                 print(f"Generating report for firm: {firm}...")
                 reporter = HTMLReporter(output_dir=firm_dir)
                 reporter.generate_report(output_file)
+
+    elif args.command == 'export':
+        from scanner_modules.pwndoc_export import export_pwndoc_findings
+
+        # Load config for base output dir and PwnDoc custom field overrides
+        with open(args.config, 'r') as f:
+            config = json.load(f)
+        base_output_dir = config.get('output_dir', 'scans')
+        settings = {
+            'kokneden': config.get('pwndoc_kokneden'),
+            'erisimnoktasi': config.get('pwndoc_erisimnoktasi'),
+            'kullaniciprofili': config.get('pwndoc_kullaniciprofili'),
+        }
+
+        if args.firm:
+            firm_dir = os.path.join(base_output_dir, args.firm)
+            if not os.path.exists(firm_dir):
+                print(f"Error: Directory for firm {args.firm} not found at {firm_dir}")
+                sys.exit(1)
+            firms = [args.firm]
+        else:
+            if not os.path.exists(base_output_dir):
+                print(f"Error: Output directory {base_output_dir} not found.")
+                sys.exit(1)
+            firms = [d for d in os.listdir(base_output_dir) if os.path.isdir(os.path.join(base_output_dir, d))]
+            if not firms:
+                print(f"No firm directories found in {base_output_dir}.")
+                sys.exit(1)
+
+        for firm in firms:
+            firm_dir = os.path.join(base_output_dir, firm)
+            output_file = args.output
+            if output_file and len(firms) > 1:
+                root, ext = os.path.splitext(output_file)
+                output_file = f"{root}_{firm}{ext or '.json'}"
+            print(f"Exporting PwnDoc findings for firm: {firm}...")
+            export_pwndoc_findings(firm_dir, output_file, settings)
 
     elif args.command == 'serve':
         server = ConfigServer(args.port, args.config, args.html)
