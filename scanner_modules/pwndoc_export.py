@@ -246,6 +246,8 @@ def export_pwndoc_findings(firm_dir, output_file=None, settings=None):
         [(group, 'Network') for group in _collect_groups(firm_dir, ('nmap', 'msf', 'nxc'))]
         + [(group, 'Web') for group in _collect_groups(firm_dir, ('nuclei',))]
     )
+    # Info-level findings never go to the client report (clean list policy)
+    groups = [(g, c) for g, c in groups if (g.get('severity') or '').lower() != 'info']
     payloads = [_build_payload(group, category, settings) for group, category in groups]
 
     if output_file is None:
