@@ -93,7 +93,7 @@ def main():
     init_parser = subparsers.add_parser('init', help='Initialize scan configuration')
     init_parser.add_argument('--firm', required=True, help='Firm name')
     init_parser.add_argument('--subnet', required=True, help='Target subnet (CIDR)')
-    init_parser.add_argument('--type', default='tcp,udp', help='Scan type (tcp, udp, tcp,udp)')
+    init_parser.add_argument('--type', default='tcp,udp', help='Scan type (tcp, udp, tcp,udp, all)')
     init_parser.add_argument('--engine', default='msfconsole,nmap', help='Scan engine (msfconsole, nmap, nxc, nuclei, or comma-separated)')
     init_parser.add_argument('--modules-db', default='modules.json', help='Path to modules database')
     init_parser.add_argument('--output', default='config.json', help='Output configuration file')

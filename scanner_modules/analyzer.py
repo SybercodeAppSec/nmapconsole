@@ -151,7 +151,7 @@ class ModuleAnalyzer:
 
             # Detect Protocol (TCP/UDP)
             protocol = 'tcp' # Default
-            if "Msf::Exploit::Remote::Udp" in content:
+            if "Msf::Exploit::Remote::Udp" in content or "Msf::Auxiliary::UDPScanner" in content:
                 protocol = 'udp'
             else:
                 # Check for known UDP services
