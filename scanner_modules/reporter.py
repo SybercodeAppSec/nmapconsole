@@ -150,6 +150,8 @@ class HTMLReporter:
                 'smb/guest_shares',
                 'smb/user_shares',
                 'smb/null_shares',
+                'smb/anon_shares',
+                'smb/shares',
                 'smb/spooler',
                 'smb/webdav',
                 'smb/enum_av',
@@ -821,6 +823,9 @@ class HTMLReporter:
             elif filename.startswith('msf_results_') and filename.endswith('.txt'):
                 self.parse_msf_output(filepath)
             elif filename.startswith('nxc_') and filename.endswith('.txt'):
+                # Raw tool-output dumps (relay lists, hash files) are not scan logs
+                if filename.endswith(('_relay_list.txt', '_kerberoast.txt', '_asreproast.txt')):
+                    continue
                 self.parse_nxc_output(filepath)
             elif filename.startswith('nuclei_') and filename.endswith('.jsonl'):
                 self.parse_nuclei_jsonl(filepath)
