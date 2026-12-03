@@ -130,3 +130,18 @@ These IPs are passed to Nmap using the `--exclude` flag to prevent the scanner f
 -   `config.json`: Scan configuration.
 -   `inventory.json`: Discovered hosts and ports.
 -   `checkpoint.json`: Scan progress tracking.
+
+## Nuclei Engine
+
+Add `nuclei` to `scan_engine` in `config.json` (e.g., `"msfconsole,nmap,nxc,nuclei"`) to run Nuclei templates against HTTP/HTTPS ports discovered in `inventory.json`.
+
+*   **Output**: `scans/<firm_name>/targets_nuclei.txt`, `scans/<firm_name>/nuclei_results.jsonl` (automatically parsed by `report`).
+*   **OPSEC Safe**: When `opsec_safe: true`, `dos`, `fuzz`, and `intrusive` tags are automatically excluded (`-etags`).
+*   **Optional Config Keys**:
+    *   `nuclei_timeout`: timeout in seconds (default `0`, unlimited).
+    *   `nuclei_severity`: severities to scan (default `["critical", "high", "medium"]`).
+    *   `nuclei_templates`: specific template path(s) (`-t`).
+    *   `nuclei_tags` / `nuclei_exclude_tags`: include/exclude tags (`-tags` / `-etags`).
+    *   `nuclei_http_ports` / `nuclei_https_ports`: override default HTTP/HTTPS port lists.
+    *   `nuclei_rate_limit` / `nuclei_concurrency`: `-rl` / `-c`.
+    *   `nuclei_args`: extra CLI flags.

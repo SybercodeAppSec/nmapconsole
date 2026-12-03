@@ -3,6 +3,7 @@ import re
 import json
 import xml.etree.ElementTree as ET
 from datetime import datetime
+from urllib.parse import urlparse
 import textwrap
 from .runner import fix_permissions
 
@@ -585,6 +586,100 @@ class HTMLReporter:
         if host_str not in desc_entry['hosts']:
             desc_entry['hosts'].append(host_str)
 
+    def parse_nuclei_jsonl(self, jsonl_file):
+        severity_map = {
+            'critical': 'Critical',
+            'high': 'High',
+            'medium': 'Medium',
+            'low': 'Low',
+            'info': 'Info',
+            'unknown': 'Info',
+        }
+        try:
+            with open(jsonl_file, 'r', errors='ignore') as f:
+                for line_num, raw_line in enumerate(f, 1):
+                    line = raw_line.strip()
+                    if not line:
+                        continue
+                    try:
+                        entry = json.loads(line)
+                    except json.JSONDecodeError as e:
+                        print(f"Error parsing Nuclei JSONL {jsonl_file}:{line_num}: {e}")
+                        continue
+
+                    template_id = entry.get('template-id') or entry.get('templateID') or 'unknown'
+                    info = entry.get('info') or {}
+                    name = info.get('name') or template_id
+                    raw_sev = str(info.get('severity') or 'info').lower()
+                    severity = severity_map.get(raw_sev, 'Info')
+
+                    matched_at = entry.get('matched-at') or entry.get('host') or ''
+                    parsed = urlparse(matched_at) if '://' in matched_at else None
+
+                    host_ip = entry.get('ip') or ''
+                    if not host_ip:
+                        if parsed and parsed.hostname:
+                            host_ip = parsed.hostname
+                        elif entry.get('host'):
+                            host_ip = str(entry.get('host')).split(':')[0]
+                        else:
+                            host_ip = 'Unknown Host'
+
+                    port_val = entry.get('port')
+                    if not port_val and parsed:
+                        if parsed.port:
+                            port_val = parsed.port
+                        elif parsed.scheme == 'https':
+                            port_val = 443
+                        elif parsed.scheme == 'http':
+                            port_val = 80
+
+                    port_str = f"{port_val}/tcp" if port_val else 'unknown'
+
+                    if host_ip not in self.data['hosts']:
+                        self.data['hosts'][host_ip] = {
+                            'hostname': '',
+                            'os': 'Unknown',
+                            'ports': [],
+                            'findings': []
+                        }
+                        self.data['scan_info']['total_hosts'] += 1
+
+                    if port_str != 'unknown':
+                        if port_str not in self.data['ports']:
+                            self.data['ports'][port_str] = {'protocol': 'tcp', 'hosts': []}
+                            self.data['scan_info']['total_ports'] += 1
+                        if host_ip not in self.data['ports'][port_str]['hosts']:
+                            self.data['ports'][port_str]['hosts'].append(host_ip)
+
+                    desc_parts = [f"Template: {template_id} ({name})"]
+                    if matched_at:
+                        desc_parts.append(f"Matched At: {matched_at}")
+                    if entry.get('matcher-name'):
+                        desc_parts.append(f"Matcher: {entry['matcher-name']}")
+                    if entry.get('extracted-results'):
+                        extracted = ", ".join(str(x) for x in entry['extracted-results'])
+                        desc_parts.append(f"Extracted: {extracted}")
+                    classification = info.get('classification') or {}
+                    cve_id = classification.get('cve-id')
+                    if cve_id:
+                        cves = ", ".join(cve_id) if isinstance(cve_id, list) else str(cve_id)
+                        desc_parts.append(f"CVE: {cves}")
+                    if info.get('description'):
+                        desc_parts.append(f"Details: {str(info['description']).strip()}")
+
+                    module_label = f"{template_id} ({name})" if name != template_id else template_id
+                    finding = {
+                        'source': 'Nuclei',
+                        'module': module_label,
+                        'severity': severity,
+                        'description': "\n".join(desc_parts),
+                        'port': port_str
+                    }
+                    self._add_finding(host_ip, finding)
+        except Exception as e:
+            print(f"Error parsing Nuclei JSONL {jsonl_file}: {e}")
+
     def generate_report(self, output_file='scan_report.html'):
         # 1. Parse all files in output_dir
         if not os.path.exists(self.output_dir):
@@ -599,6 +694,8 @@ class HTMLReporter:
                 self.parse_msf_output(filepath)
             elif filename.startswith('nxc_') and filename.endswith('.txt'):
                 self.parse_nxc_output(filepath)
+            elif filename.startswith('nuclei_') and filename.endswith('.jsonl'):
+                self.parse_nuclei_jsonl(filepath)
 
         # 1.5 Sort findings by severity
         severity_rank = {'Critical': 0, 'High': 1, 'Medium': 2, 'Low': 3, 'Info': 4}

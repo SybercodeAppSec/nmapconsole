@@ -8,8 +8,8 @@ from scanner_modules.discovery import DiscoveryManager
 from scanner_modules.runner import ScanRunner
 from scanner_modules.html_generator import HtmlGenerator
 from scanner_modules.nmap_scanner import NmapRunner
-from scanner_modules.nmap_scanner import NmapRunner
 from scanner_modules.nxc_scanner import NxcRunner
+from scanner_modules.nuclei_scanner import NucleiRunner
 import termios
 import tty
 
@@ -92,7 +92,7 @@ def main():
     init_parser.add_argument('--firm', required=True, help='Firm name')
     init_parser.add_argument('--subnet', required=True, help='Target subnet (CIDR)')
     init_parser.add_argument('--type', default='tcp,udp', help='Scan type (tcp, udp, tcp,udp)')
-    init_parser.add_argument('--engine', default='msfconsole,nmap', help='Scan engine (msfconsole, nmap, or both)')
+    init_parser.add_argument('--engine', default='msfconsole,nmap', help='Scan engine (msfconsole, nmap, nxc, nuclei, or comma-separated)')
     init_parser.add_argument('--modules-db', default='modules.json', help='Path to modules database')
     init_parser.add_argument('--output', default='config.json', help='Output configuration file')
 
@@ -121,7 +121,7 @@ def main():
     gen_config_parser.add_argument('--output', default='default.conf', help='Output configuration file')
 
     # Scan Command
-    scan_parser = subparsers.add_parser('scan', help='Run scans (MSF and/or Nmap NSE)')
+    scan_parser = subparsers.add_parser('scan', help='Run scans (MSF, Nmap NSE, NetExec, and/or Nuclei)')
     scan_parser.add_argument('--config', default='config.json', help='Configuration file')
     scan_parser.add_argument('--inventory', default='inventory.json', help='Inventory file')
     scan_parser.add_argument('--checkpoint', default='checkpoint.json', help='Checkpoint file')
@@ -225,6 +225,11 @@ def main():
             print("Starting NetExec (nxc) Scan Engine...")
             nxc_runner = NxcRunner(args.config, args.inventory, args.checkpoint)
             nxc_runner.run_scan(args.dry_run, args.force)
+
+        if 'nuclei' in engines:
+            print("Starting Nuclei Scan Engine...")
+            nuclei_runner = NucleiRunner(args.config, args.inventory, args.checkpoint)
+            nuclei_runner.run_scan(args.dry_run, args.force)
 
 
 

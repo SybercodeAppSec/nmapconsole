@@ -10,7 +10,7 @@
         "10.151.0.0/24"
     ],
     "scan_type": "tcp,udp",
-    "scan_engine": "msfconsole,nmap,nxc",
+    "scan_engine": "msfconsole,nmap,nxc,nuclei",
     "exclude_ips": [
         "10.136.9.13",
         "127.0.1.1",
@@ -20,6 +20,12 @@
     "threads": 25,
     "nmap_args": "-n -vv --open -T5",
     "output_dir": "scans",
+    "nuclei_timeout": 0,
+    "nuclei_severity": [
+        "critical",
+        "high",
+        "medium"
+    ],
     "modules_nmap": {
         "22": [
             "ssh-auth-methods",
