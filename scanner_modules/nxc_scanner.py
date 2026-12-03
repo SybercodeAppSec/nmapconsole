@@ -69,14 +69,15 @@ DC_MODULES = [
     "gpp_password",
     "gpp_privileges",
     "nopac",               # CVE-2021-42278/42287
-    "resetnightmare",      # CVE-2026-27912
     "zerologon",           # CVE-2020-1472
 ]
+# NOTE: resetnightmare (CVE-2026-27912) is NOT in the default lists: it is an
+# active password-reset attack that requires explicit TARGET/NEW_PASSWORD/UPN_*
+# options. Run it manually via config module_options when intended.
 
 
 # Modules that actively attack/modify targets - only run when opsec_safe=false
 OPSEC_UNSAFE_MODULES = [
-    "resetnightmare",   # resets account passwords (CVE-2026-27912)
     "zerologon",        # CVE-2020-1472 (check only, but very noisy)
     "timeroast",        # requests password hashes via NTP
     "pre2k",            # obtains TGTs for pre-created computers

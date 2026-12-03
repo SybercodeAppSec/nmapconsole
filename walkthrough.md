@@ -197,8 +197,9 @@ Flow:
 *   **Anonymous** (no creds): SMB shares/pass-pol/sessions/relay-list + `enum_ca`, `enum_cve`, `coerce_plus`, `ioxidresolver`, `smbghost`, `spooler`, `webdav`; LDAP banner + null-session-friendly modules (`adcs`, `maq`, `subnets`, `user-desc`, ...).
 *   **Null/Guest sessions**: `-u '' -p ''` and `-u 'doesnotexist' -p ''` share enumeration.
 *   **Authenticated** (`username`/`password`/`domain` in config): SMB shares, sessions, loggedon-users, rid-brute, disks, interfaces + vuln modules; LDAP full domain enum (`--users`, `--groups`, `--dc-list`, `--find-delegation`, `--kerberoasting`, `--asreproast`, `--pso`, ...).
-*   **DC-only modules** (targets detected via 445+88+389): `zerologon`, `nopac`, `gpp_password`, `gpp_autologin`, `gpp_privileges`, `badsuccessor`, `resetnightmare` (CVE-2026-27912), `dump-computers`.
+*   **DC-only modules** (targets detected via 445+88+389): `zerologon`, `nopac`, `gpp_password`, `gpp_autologin`, `gpp_privileges` via `nxc smb`; `badsuccessor`, `dump-computers` via `nxc ldap` (ldap-only in nxc 1.5.1).
+*   `resetnightmare` (CVE-2026-27912) is intentionally excluded: it actively resets account passwords and requires explicit `TARGET`/`NEW_PASSWORD`/`UPN_*` options — run it manually through `module_options` when intended.
 
 Config keys:
 *   `nxc_threads`: parallel threads for nxc (default: falls back to `threads`, else 100).
-*   `opsec_safe: true` skips noisy/attack modules (zerologon, resetnightmare, timeroast, pre2k, nopac, badsuccessor) and the Kerberos hash-dumping flags (`--kerberoasting`, `--asreproast`).
+*   `opsec_safe: true` skips noisy/attack modules (zerologon, timeroast, pre2k, nopac, badsuccessor) and the Kerberos hash-dumping flags (`--kerberoasting`, `--asreproast`).
