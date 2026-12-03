@@ -17,11 +17,32 @@ class ConfigServer:
         modules_db_path = os.path.abspath('modules.json')
 
         class Handler(http.server.SimpleHTTPRequestHandler):
+            def _trusted(self):
+                # loopback bind alone does not stop browser-origin writes (CSRF /
+                # DNS rebinding): require a loopback Host and same-origin fetches
+                host = (self.headers.get('Host') or '').split(':')[0]
+                if host not in ('127.0.0.1', 'localhost'):
+                    return False
+                sfs = self.headers.get('Sec-Fetch-Site')
+                return sfs in (None, 'same-origin', 'none')
+
             def do_HEAD(self):
-                # Same whitelist as GET; inherited do_HEAD would serve any CWD file
-                self.do_GET()
+                # Same whitelist as GET; HEAD must not carry a body
+                if not self._trusted():
+                    self.send_error(403)
+                    return
+                if self.path in ('/', '/index.html', '/config'):
+                    self.send_response(200)
+                    self.send_header('Content-type',
+                                     'application/json' if self.path == '/config' else 'text/html')
+                    self.end_headers()
+                else:
+                    self.send_error(404)
 
             def do_GET(self):
+                if not self._trusted():
+                    self.send_error(403)
+                    return
                 if self.path == '/' or self.path == '/index.html':
                     self.send_response(200)
                     self.send_header('Content-type', 'text/html')
@@ -45,13 +66,25 @@ class ConfigServer:
                     # Serve other files if needed, or 404
                     self.send_error(404)
 
-            def _known_module(self, module):
+            def _known_module(self, module, port=None):
                 # Only module paths present in modules.json may reach the config;
                 # anything else would be injected into the msfconsole script.
+                # When a port is given it must be a valid TCP port AND the module
+                # must be registered under exactly that port (wrong-service probing).
+                try:
+                    if port is not None and not (0 < int(port) < 65536):
+                        return False
+                except (TypeError, ValueError):
+                    return False
                 if not os.path.exists(modules_db_path):
                     return False
                 with open(modules_db_path, 'r') as f:
                     modules_db = json.load(f)
+                if port is not None:
+                    return any(
+                        mod['path'] == module
+                        for mod in modules_db.get(str(int(port)), [])
+                    )
                 return any(
                     mod['path'] == module
                     for mods in modules_db.values()
@@ -59,13 +92,16 @@ class ConfigServer:
                 )
 
             def do_POST(self):
+                if not self._trusted():
+                    self.send_error(403)
+                    return
                 if self.path == '/config':
                     content_length = int(self.headers['Content-Length'])
                     post_data = self.rfile.read(content_length)
                     data = json.loads(post_data)
 
                     # data: { port: "80", module: "path/to/mod", selected: true/false }
-                    if not self._known_module(data.get('module')):
+                    if not self._known_module(data.get('module'), data.get('port')):
                         self.send_response(400)
                         self.send_header('Content-type', 'application/json')
                         self.end_headers()
@@ -161,9 +197,13 @@ class ConfigServer:
                                 if port_int in config['udp_ports']:
                                     config['udp_ports'].remove(port_int)
 
-                    with open(config_file_path, 'w') as f:
+                    # atomic write (tmp + os.replace): a concurrent CLI reader or a
+                    # crash mid-dump must never see a truncated config.json
+                    tmp_path = config_file_path + '.tmp'
+                    with open(tmp_path, 'w') as f:
                         json.dump(config, f, indent=4)
-                        
+                    os.replace(tmp_path, config_file_path)
+
                 except Exception as e:
                     print(f"Error updating config: {e}")
                     return False

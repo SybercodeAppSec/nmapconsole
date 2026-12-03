@@ -86,7 +86,10 @@ class ConfigManager:
             config['firm_name'] = firm_name
             config['subnet'] = subnet_list
             config['scan_type'] = scan_type
-            config['scan_engine'] = scan_engine
+            # honor the operator's engine choice from default.conf (generateconfig
+            # preserves it); CLI default only applies when default.conf has none
+            if 'scan_engine' not in config:
+                config['scan_engine'] = scan_engine
             config['exclude_ips'] = exclude_ips
             
             # Ensure required fields exist
@@ -160,7 +163,11 @@ class ConfigManager:
             'exclude_ips': exclude_ips
         }
         
-        # Add remaining keys from config
+        # Add remaining keys from config, but honor operator-supplied auth/opsec
+        # and engine choices from default.conf over the pre-seeded defaults
+        for k in ('username', 'password', 'domain', 'opsec_safe', 'scan_engine'):
+            if k in config and config[k] not in (None, '', False):
+                ordered_config[k] = config[k]
         for k, v in config.items():
             if k not in ordered_config:
                 ordered_config[k] = v
