@@ -69,7 +69,7 @@ Runs Metasploit auxiliary modules, NetExec checks, and Nuclei templates against 
 ```bash
 ./vuln_scanner.py scan [--timeout 600] [--dry-run] [--force]
 ```
-*   Engines come from the config's `scan_engine` key (`init`/`serve` set it); there is no `--engines` flag.
+*   Engines come from the config's `scan_engine` key (`init` sets it, default.conf preferred); there is no `--engines` flag.
 *   **Output**: `msf_results_*.txt`, `nxc_*.txt` scan logs, `nuclei_results.jsonl`, `checkpoint.json`
 *   **Features**:
     *   Resumable: Skips already completed scans if interrupted (`--force` re-runs them).
@@ -143,7 +143,7 @@ Generates the HTML findings report from scan output.
 ```bash
 ./vuln_scanner.py report [--firm "MyFirm"] [--all] [--output scan_report.html]
 ```
-*   **Output**: `scan_report_<firm>.html` in the current directory (`scan_report.html` for a single firm, or the exact `--output` path)
+*   **Output**: `scan_report_<firm>.html` in the current directory. `--output` is honored only with `--firm`; under `--all` it is ignored (unlike `export`, which suffixes `_<firm>`).
 
 ### 7. Export (PwnDoc-NG)
 Exports findings in PwnDoc-NG `create_finding` JSON format for the SyberTürk report template.
