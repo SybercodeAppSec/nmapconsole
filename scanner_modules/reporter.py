@@ -51,7 +51,8 @@ class HTMLReporter:
                 'smb/resetnightmare',
                 'smb/dc_zerologon',
                 'smb/dc_badsuccessor',
-                'smb/dc_resetnightmare'
+                'smb/dc_resetnightmare',
+                'smb/smbghost'
             ],
             'High': [
                 # Nmap
@@ -93,13 +94,9 @@ class HTMLReporter:
                 'auxiliary/gather/elasticsearch_enum',
                 # NetExec
                 'smb/remove-mic',
-                'smb/empty_users',
-                'smb/guest_users',
-                'smb/user_users',
-                'smb/null_users',
-                'auxiliary/scanner/msmq/cve_2023_21554_queuejumper',
-                'ldap/kerberoasting',
-                'ldap/asreproast',
+                'smb/enum_cve',
+                'smb/genrelaylist',
+                'smb/timeroast',
                 'smb/ms17-010',
                 'smb/nopac',
                 'smb/gpp_autologin',
@@ -108,7 +105,23 @@ class HTMLReporter:
                 'smb/dc_nopac',
                 'smb/dc_gpp_autologin',
                 'smb/dc_gpp_password',
-                'smb/dc_gpp_privileges'
+                'smb/dc_gpp_privileges',
+                'ldap/users',
+                'ldap/groups',
+                'ldap/computers',
+                'ldap/active_users',
+                'ldap/finddelegation',
+                'ldap/trustedfordelegation',
+                'ldap/passwordnotrequired',
+                'ldap/get-userPassword',
+                'ldap/get-unixUserPassword',
+                'ldap/laps',
+                'ldap/pre2k',
+                'ldap/kerberoasting',
+                'ldap/asreproast',
+                'mssql/mssql_priv',
+                'mssql/mssql_dumper',
+                'auxiliary/scanner/msmq/cve_2023_21554_queuejumper',
             ],
             'Medium': [
                 # Nmap
@@ -135,18 +148,17 @@ class HTMLReporter:
                 'smb/guest_shares',
                 'smb/user_shares',
                 'smb/null_shares',
-                'smb/smbghost',
                 'smb/spooler',
                 'smb/webdav',
                 'smb/enum_av',
-                'smb/enum_cve',
+                'smb/ridbrute',
+                'smb/loggedon_users',
                 'smb/coerce_plus',
                 'ldap/adcs',
-                'ldap/laps',
                 'ldap/maq',
-                'ldap/pre2k',
                 'ldap/user-desc',
                 'ldap/get-desc-users',
+                'mssql/enum_links',
                 'smb/ntlmv1'
             ],
             'Low': [
@@ -195,15 +207,27 @@ class HTMLReporter:
         }
 
     def _get_severity(self, module_name, output=''):
+        # Candidates: exact name first, then nxc flow phase prefixes stripped
+        # (anon_/null_/guest_/user_); DC-specific names keep their 'dc_' prefix
+        candidates = [module_name]
+        if '/' in module_name:
+            proto, mod = module_name.split('/', 1)
+            for phase_prefix in ('anon_', 'null_', 'guest_', 'user_'):
+                if mod.startswith(phase_prefix):
+                    stripped = f"{proto}/{mod[len(phase_prefix):]}"
+                    if stripped not in candidates:
+                        candidates.append(stripped)
+                    break
         # Check explicit mappings
         for severity, modules in self.SEVERITY_MAP.items():
-            if module_name in modules:
-                return severity
-            # Check if module_name (with underscores) matches a mapped item (with slashes)
-            # This handles MSF modules where filename has underscores but map has slashes
-            for m in modules:
-                if m.replace('/', '_') == module_name:
+            for candidate in candidates:
+                if candidate in modules:
                     return severity
+                # Check if candidate (with underscores) matches a mapped item (with slashes)
+                # This handles MSF modules where filename has underscores but map has slashes
+                for m in modules:
+                    if m.replace('/', '_') == candidate:
+                        return severity
         
         # Special case for vnc-info
         if module_name == 'vnc-info':
