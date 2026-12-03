@@ -216,9 +216,12 @@ def _build_payload(group, category, settings):
     }
     custom_fields = []
     for definition in DEFAULT_CUSTOM_FIELD_DEFS:
-        entry = dict(definition)
-        entry['value'] = custom_values[definition['label']]
-        custom_fields.append(entry)
+        # PwnDoc-NG create/update API: entry = {customField: <def>, text: <string|array>}.
+        # Nested 'value' is read-only server-side; raw 'value' keys are silently dropped.
+        custom_fields.append({
+            'customField': dict(definition),
+            'text': custom_values[definition['label']],
+        })
 
     return {
         'title': title,
@@ -231,8 +234,8 @@ def _build_payload(group, category, settings):
         'poc': poc_html,
         'scope': scope_text,
         'references': references,
-        'vuln_type': VULN_TYPE,
-        'custom_fields': custom_fields,
+        'vulnType': VULN_TYPE,
+        'customFields': custom_fields,
     }
 
 
@@ -258,7 +261,7 @@ def export_pwndoc_findings(firm_dir, output_file=None, settings=None):
     # isetkisi without CVSS C/I/A letters stays empty -> flag for manual review.
     needs_review = [
         payload['title'] for payload in payloads
-        if not any(cf['label'] == 'isetkisi' and cf['value'] for cf in payload['custom_fields'])
+        if not any(cf['customField']['label'] == 'isetkisi' and cf['text'] for cf in payload['customFields'])
     ]
     if needs_review:
         sidecar = os.path.splitext(output_file)[0] + '_needs_review.json'
