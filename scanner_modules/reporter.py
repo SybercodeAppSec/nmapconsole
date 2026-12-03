@@ -49,9 +49,11 @@ class HTMLReporter:
                 'smb/zerologon',
                 'smb/badsuccessor',
                 'smb/resetnightmare',
+                'smb/dump-computers',
                 'smb/dc_zerologon',
                 'smb/dc_badsuccessor',
                 'smb/dc_resetnightmare',
+                'smb/dc_dump-computers',
                 'smb/smbghost'
             ],
             'High': [

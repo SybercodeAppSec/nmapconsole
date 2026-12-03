@@ -192,17 +192,22 @@ class ModuleAnalyzer:
             for file in files:
                 if file.endswith('.rb'):
                     full_path = os.path.join(root, file)
-                    # Construct module path (e.g., auxiliary/scanner/ssh/ssh_version)
+                    # Construct module path (e.g. auxiliary/scanner/ssh/ssh_version)
                     rel_path = os.path.relpath(full_path, self.msf_path)
                     module_path = os.path.splitext(rel_path)[0]
 
                     module_info = self.parse_module(full_path, full_scan)
-                    
-                    if module_info and module_info['rport'] is not None:
+
+                    if module_info is None:
+                        # filtered out (server/capture, auth mixin, sensitive opts):
+                        # parse_module returns None for policy exclusions
+                        continue
+
+                    if module_info['rport'] is not None:
                         port = module_info['rport']
                         if port not in self.modules:
                             self.modules[port] = []
-                        
+
                         self.modules[port].append({
                             'path': module_path,
                             'info': module_info
@@ -210,7 +215,7 @@ class ModuleAnalyzer:
 
                     else:
                         skipped_modules.append(module_path)
-        
+
         if skipped_modules:
             print(f"\n[!] Skipped {len(skipped_modules)} modules due to missing RPORT:")
             for mod in skipped_modules:
