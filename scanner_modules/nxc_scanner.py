@@ -355,7 +355,7 @@ class NxcRunner:
         if not self.username:
             return
 
-        creds = self._get_creds_args()
+        creds = self._get_creds_args(ignore_domain=self.domain in ('local-auth', 'localauth'))
 
         # ---- 2. Domain user/group enumeration (moved here from SMB) ----
         self.run_command(["nxc", "ldap", *targets, *creds, "--users"], f"{base_log}_users.txt", dry_run, force)
@@ -366,7 +366,6 @@ class NxcRunner:
         self.run_command(["nxc", "ldap", *targets, *creds, "--dc-list"], f"{base_log}_dclist.txt", dry_run, force)
         self.run_command(["nxc", "ldap", *targets, *creds, "--get-sid"], f"{base_log}_getsid.txt", dry_run, force)
         self.run_command(["nxc", "ldap", *targets, *creds, "--find-delegation"], f"{base_log}_finddelegation.txt", dry_run, force)
-        self.run_command(["nxc", "ldap", *targets, *creds, "--trusted-for-delegation"], f"{base_log}_trustedfordelegation.txt", dry_run, force)
         self.run_command(["nxc", "ldap", *targets, *creds, "--password-not-required"], f"{base_log}_passwordnotrequired.txt", dry_run, force)
         self.run_command(["nxc", "ldap", *targets, *creds, "--pso"], f"{base_log}_pso.txt", dry_run, force)
 
@@ -402,8 +401,8 @@ class NxcRunner:
             for module in modules:
                 self.run_command(["nxc", "mssql", *targets, *creds, "-M", module], f"{base_log}_{module}.txt", dry_run, force)
 
-        # WinRM extra enumeration
+        # WinRM extra enumeration (--wmi-query is an SMB flag in nxc 1.5.1)
         if protocol == 'winrm':
-            self.run_command(["nxc", "winrm", *targets, *creds, "--wmi-query", "SELECT * FROM Win32_ComputerSystem"], f"{base_log}_compsys.txt", dry_run, force)
+            self.run_command(["nxc", "smb", *targets, *creds, "--wmi-query", "SELECT * FROM Win32_ComputerSystem"], f"{base_log}_compsys.txt", dry_run, force)
 
         print(f"NetExec {protocol} phase complete.")
