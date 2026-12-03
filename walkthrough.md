@@ -10,7 +10,7 @@ This script automates network vulnerability scanning using `nmap`, `metasploit-f
 
 ## Usage
 
-The script `vuln_scanner.py` has 8 subcommands: `analyze`, `serve`, `init`, `discovery`, `scan`, `report`, `export`, `generateconfig`. Run the first five in order.
+The script `vuln_scanner.py` has 8 subcommands: `analyze`, `init`, `serve`, `discovery`, `scan`, `report`, `export`, `generateconfig`. Run the first five in that order — `init` regenerates `config.json` from `default.conf`/module DB and would discard module selections made in `serve`, so always `init` before `serve`.
 
 ### 1. Analyze
 Analyzes the Metasploit directory to build a database of safe auxiliary modules.
@@ -67,15 +67,16 @@ Runs `nmap` to discover open ports on the subnet.
 Runs Metasploit auxiliary modules, NetExec checks, and Nuclei templates against the discovered targets.
 
 ```bash
-./vuln_scanner.py scan [--engines msfconsole,nmap,nxc,nuclei] [--force]
+./vuln_scanner.py scan [--timeout 600] [--dry-run] [--force]
 ```
+*   Engines come from the config's `scan_engine` key (`init`/`serve` set it); there is no `--engines` flag.
 *   **Output**: `msf_results_*.txt`, `nxc_*.txt` scan logs, `nuclei_results.jsonl`, `checkpoint.json`
 *   **Features**:
     *   Resumable: Skips already completed scans if interrupted (`--force` re-runs them).
-    *   Parallel: Uses `setg threads 25` in msfconsole.
+    *   Parallel: msfconsole runs with the config's `threads` value (`setg threads <threads>`, default 25).
     *   Safe: Only runs auxiliary modules (no exploits/DoS).
     *   Unauthenticated: Filters out modules that require credentials or sessions.
-    *   **Hang-proof**: Each msfconsole/nmap/nxc/nuclei process runs in its own process group with a hard timeout. If a module opens a listener and blocks (e.g. old VNC capture modules on 5900), the whole group is killed and the scan continues. `SIGQUIT` (Ctrl+\) also kills the whole group. Timed-out scans are marked complete so they are not retried; crashed scans are NOT marked, so they retry on the next run.
+    *   **Hang-proof**: Each msfconsole/nmap/nxc/nuclei process runs in its own process group with a hard timeout. If a module opens a listener and blocks (e.g. old VNC capture modules on 5900), the whole group is killed and the scan continues. This script remaps the tty keys: **Ctrl+C sends SIGQUIT** (kills the whole group), **Ctrl+B skips the current step** (SIGINT to the current module only). Timed-out scans are marked complete so they are not retried; crashed scans are NOT marked, so they retry on the next run.
     *   `analyze` now also excludes `auxiliary/server/*` (capture) modules which bind ports instead of scanning them.
 
 #### Custom Module Options
@@ -142,7 +143,7 @@ Generates the HTML findings report from scan output.
 ```bash
 ./vuln_scanner.py report [--firm "MyFirm"] [--all] [--output scan_report.html]
 ```
-*   **Output**: `scans/<firm>/scan_report.html` (or the `--output` path)
+*   **Output**: `scan_report_<firm>.html` in the current directory (`scan_report.html` for a single firm, or the exact `--output` path)
 
 ### 7. Export (PwnDoc-NG)
 Exports findings in PwnDoc-NG `create_finding` JSON format for the SyberTürk report template.
@@ -150,12 +151,12 @@ Exports findings in PwnDoc-NG `create_finding` JSON format for the SyberTürk re
 ```bash
 ./vuln_scanner.py export [--firm "MyFirm"] [--output pwndoc_findings.json]
 ```
-*   **Output**: `scans/<firm>/pwndoc_findings.json` (one payload per finding group)
+*   **Output**: omitting `--output` writes `scans/<firm>/pwndoc_findings.json` (one payload per finding group); an explicit `--output` writes to that path in the current directory, suffixed `_<firm>` when exporting all firms.
 *   Info-severity findings are excluded; each payload carries `title`, `priority` (PwnDoc 1-4), `cvssv3`, `vulnType`, HTML `description`/`observation`/`remediation`/`poc`, CVE `references`, `scope`, and the five finding-level `customFields` (`isetkisi`, `kokneden`, `erisimnoktasi`, `kullaniciprofili`, `basari_durumu`) as `{customField, text}` entries matching the fork API.
 *   Upload each payload with `POST /api/audits/{audit_id}/findings`; acceptance oracle: `GET /api/audits/{audit_id}/generate` must return a docx containing the finding titles.
 
 ### 8. Generateconfig
-Generates a fresh default `config.json`.
+Writes `default.conf` from an existing `config.json` (default `--input config.json`), stripping firm-specific fields (`firm_name`, `subnet`, `exclude_ips`, `scan_type`) and keeping credentials, port lists and module selections. A later `init` prefers this `default.conf` over the module DB, so the generateconfig → init round-trip preserves selections across firms.
 
 ```bash
 ./vuln_scanner.py generateconfig
