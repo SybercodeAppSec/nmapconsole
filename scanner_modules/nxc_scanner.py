@@ -86,7 +86,7 @@ OPSEC_UNSAFE_MODULES = [
 ]
 
 # DC modules that only support the LDAP protocol (nxc 1.5.1 supported_protocols)
-DC_LDAP_MODULES = ["badsuccessor", "dump-computers", "resetnightmare"]
+DC_LDAP_MODULES = ["badsuccessor", "dump-computers"]
 
 
 class NxcRunner:
