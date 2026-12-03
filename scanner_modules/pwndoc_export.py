@@ -123,9 +123,13 @@ def severity_to_priority(severity, cvss_score=None):
     if priority is not None:
         return priority
     if cvss_score is not None:
-        if cvss_score >= 7.0:
+        try:
+            score = float(cvss_score)
+        except (TypeError, ValueError):
+            return 2
+        if score >= 7.0:
             return 3
-        if cvss_score >= 4.0:
+        if score >= 4.0:
             return 2
         return 1
     return 2
@@ -176,7 +180,7 @@ def _build_payload(group, category, settings):
             if cve.upper() not in references:
                 references.append(cve.upper())
 
-    scope_text = '\n'.join(sorted(hosts))
+    scope_text = '\n'.join(sorted(html.escape(host) for host in hosts))
     targets = ', '.join(sorted(hosts)) if hosts else 'hedef sistemler'
     evidence = ' | '.join(evidence_parts)
     esc = html.escape
@@ -257,20 +261,6 @@ def export_pwndoc_findings(firm_dir, output_file=None, settings=None):
         output_file = os.path.join(firm_dir, 'pwndoc_findings.json')
     with open(output_file, 'w') as f:
         json.dump(payloads, f, indent=2, ensure_ascii=False)
-
-    # isetkisi without CVSS C/I/A letters stays empty -> flag for manual review.
-    needs_review = [
-        payload['title'] for payload in payloads
-        if not any(cf['customField']['label'] == 'isetkisi' and cf['text'] for cf in payload['customFields'])
-    ]
-    if needs_review:
-        sidecar = os.path.splitext(output_file)[0] + '_needs_review.json'
-        with open(sidecar, 'w') as f:
-            json.dump([
-                {'title': title, 'reason': 'isetkisi boş: CVSS vektöründe C/I/A bileşeni yok'}
-                for title in needs_review
-            ], f, indent=2, ensure_ascii=False)
-        print(f"Review needed for {len(needs_review)} findings: {sidecar}")
 
     print(f"PwnDoc findings exported: {output_file} ({len(payloads)} findings)")
     return output_file
