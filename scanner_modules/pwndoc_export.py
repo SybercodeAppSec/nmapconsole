@@ -136,7 +136,7 @@ def severity_to_priority(severity, cvss_score=None):
 
 
 def _impact_options(cvss_vector):
-    letters = re.findall(r'/(C|I|A):', cvss_vector or '')
+    letters = re.findall(r'/(C|I|A):[HL]', cvss_vector or '')
     return [CVSS_IMPACT_OPTIONS[letter] for letter in letters]
 
 
@@ -249,9 +249,10 @@ def export_pwndoc_findings(firm_dir, output_file=None, settings=None):
         return None
     settings = settings or {}
 
+    # categories must match the PwnDoc-NG fork's live taxonomy (GET /api/data/vulnerability-categories)
     groups = (
-        [(group, 'Network') for group in _collect_groups(firm_dir, ('nmap', 'msf', 'nxc'))]
-        + [(group, 'Web') for group in _collect_groups(firm_dir, ('nuclei',))]
+        [(group, 'Yerel Ağ Sızma Testi') for group in _collect_groups(firm_dir, ('nmap', 'msf', 'nxc'))]
+        + [(group, 'Web Uygulama Sızma Testi') for group in _collect_groups(firm_dir, ('nuclei',))]
     )
     # Info-level findings never go to the client report (clean list policy)
     groups = [(g, c) for g, c in groups if (g.get('severity') or '').lower() != 'info']
