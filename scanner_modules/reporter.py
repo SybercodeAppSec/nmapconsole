@@ -1,3 +1,4 @@
+import ipaddress
 import os
 import re
 import json
@@ -586,6 +587,45 @@ class HTMLReporter:
         if host_str not in desc_entry['hosts']:
             desc_entry['hosts'].append(host_str)
 
+    def _extract_nuclei_host_port(self, entry):
+        """Extract normalized host/IP and port string from a Nuclei JSONL entry."""
+        raw_target = str(entry.get('matched-at') or entry.get('host') or '').strip()
+        parsed = None
+        if raw_target:
+            try:
+                parsed = urlparse(raw_target if '://' in raw_target else f"//{raw_target}")
+            except ValueError:
+                parsed = None
+
+        host_ip = str(entry.get('ip') or '').strip()
+        if not host_ip:
+            if parsed and parsed.hostname:
+                host_ip = parsed.hostname
+            elif raw_target:
+                candidate = raw_target.split('/')[0]
+                try:
+                    ipaddress.ip_address(candidate.strip('[]'))
+                    host_ip = candidate.strip('[]')
+                except ValueError:
+                    host_ip = candidate.strip('[]')
+            else:
+                host_ip = 'Unknown Host'
+
+        port_val = entry.get('port')
+        if not port_val and parsed:
+            try:
+                if parsed.port:
+                    port_val = parsed.port
+                elif parsed.scheme == 'https':
+                    port_val = 443
+                elif parsed.scheme == 'http':
+                    port_val = 80
+            except ValueError:
+                port_val = None
+
+        port_str = f"{port_val}/tcp" if port_val else 'unknown'
+        return host_ip, port_str
+
     def parse_nuclei_jsonl(self, jsonl_file):
         severity_map = {
             'critical': 'Critical',
@@ -603,80 +643,68 @@ class HTMLReporter:
                         continue
                     try:
                         entry = json.loads(line)
-                    except json.JSONDecodeError as e:
+                        if not isinstance(entry, dict):
+                            continue
+
+                        template_id = str(entry.get('template-id') or entry.get('templateID') or 'unknown')
+                        info = entry.get('info')
+                        if not isinstance(info, dict):
+                            info = {}
+                        name = str(info.get('name') or template_id)
+                        raw_sev = str(info.get('severity') or 'info').lower()
+                        severity = severity_map.get(raw_sev, 'Info')
+
+                        matched_at = str(entry.get('matched-at') or entry.get('host') or '')
+                        host_ip, port_str = self._extract_nuclei_host_port(entry)
+
+                        if host_ip not in self.data['hosts']:
+                            self.data['hosts'][host_ip] = {
+                                'hostname': '',
+                                'os': 'Unknown',
+                                'ports': [],
+                                'findings': []
+                            }
+                            self.data['scan_info']['total_hosts'] += 1
+
+                        if port_str != 'unknown':
+                            if port_str not in self.data['ports']:
+                                self.data['ports'][port_str] = {'protocol': 'tcp', 'hosts': []}
+                                self.data['scan_info']['total_ports'] += 1
+                            if host_ip not in self.data['ports'][port_str]['hosts']:
+                                self.data['ports'][port_str]['hosts'].append(host_ip)
+
+                        desc_parts = [f"Template: {template_id} ({name})"]
+                        if matched_at:
+                            desc_parts.append(f"Matched At: {matched_at}")
+                        if entry.get('matcher-name'):
+                            desc_parts.append(f"Matcher: {entry['matcher-name']}")
+                        extracted_raw = entry.get('extracted-results')
+                        if isinstance(extracted_raw, list) and extracted_raw:
+                            extracted = ", ".join(str(x) for x in extracted_raw)
+                            desc_parts.append(f"Extracted: {extracted}")
+                        elif extracted_raw:
+                            desc_parts.append(f"Extracted: {extracted_raw}")
+                        classification = info.get('classification')
+                        if isinstance(classification, dict):
+                            cve_id = classification.get('cve-id')
+                            if cve_id:
+                                cves = ", ".join(str(c) for c in cve_id) if isinstance(cve_id, list) else str(cve_id)
+                                desc_parts.append(f"CVE: {cves}")
+                        if info.get('description'):
+                            desc_parts.append(f"Details: {str(info['description']).strip()}")
+
+                        module_label = f"{template_id} ({name})" if name != template_id else template_id
+                        finding = {
+                            'source': 'Nuclei',
+                            'module': module_label,
+                            'severity': severity,
+                            'description': "\n".join(desc_parts),
+                            'port': port_str
+                        }
+                        self._add_finding(host_ip, finding)
+                    except Exception as e:
                         print(f"Error parsing Nuclei JSONL {jsonl_file}:{line_num}: {e}")
                         continue
-
-                    template_id = entry.get('template-id') or entry.get('templateID') or 'unknown'
-                    info = entry.get('info') or {}
-                    name = info.get('name') or template_id
-                    raw_sev = str(info.get('severity') or 'info').lower()
-                    severity = severity_map.get(raw_sev, 'Info')
-
-                    matched_at = entry.get('matched-at') or entry.get('host') or ''
-                    parsed = urlparse(matched_at) if '://' in matched_at else None
-
-                    host_ip = entry.get('ip') or ''
-                    if not host_ip:
-                        if parsed and parsed.hostname:
-                            host_ip = parsed.hostname
-                        elif entry.get('host'):
-                            host_ip = str(entry.get('host')).split(':')[0]
-                        else:
-                            host_ip = 'Unknown Host'
-
-                    port_val = entry.get('port')
-                    if not port_val and parsed:
-                        if parsed.port:
-                            port_val = parsed.port
-                        elif parsed.scheme == 'https':
-                            port_val = 443
-                        elif parsed.scheme == 'http':
-                            port_val = 80
-
-                    port_str = f"{port_val}/tcp" if port_val else 'unknown'
-
-                    if host_ip not in self.data['hosts']:
-                        self.data['hosts'][host_ip] = {
-                            'hostname': '',
-                            'os': 'Unknown',
-                            'ports': [],
-                            'findings': []
-                        }
-                        self.data['scan_info']['total_hosts'] += 1
-
-                    if port_str != 'unknown':
-                        if port_str not in self.data['ports']:
-                            self.data['ports'][port_str] = {'protocol': 'tcp', 'hosts': []}
-                            self.data['scan_info']['total_ports'] += 1
-                        if host_ip not in self.data['ports'][port_str]['hosts']:
-                            self.data['ports'][port_str]['hosts'].append(host_ip)
-
-                    desc_parts = [f"Template: {template_id} ({name})"]
-                    if matched_at:
-                        desc_parts.append(f"Matched At: {matched_at}")
-                    if entry.get('matcher-name'):
-                        desc_parts.append(f"Matcher: {entry['matcher-name']}")
-                    if entry.get('extracted-results'):
-                        extracted = ", ".join(str(x) for x in entry['extracted-results'])
-                        desc_parts.append(f"Extracted: {extracted}")
-                    classification = info.get('classification') or {}
-                    cve_id = classification.get('cve-id')
-                    if cve_id:
-                        cves = ", ".join(cve_id) if isinstance(cve_id, list) else str(cve_id)
-                        desc_parts.append(f"CVE: {cves}")
-                    if info.get('description'):
-                        desc_parts.append(f"Details: {str(info['description']).strip()}")
-
-                    module_label = f"{template_id} ({name})" if name != template_id else template_id
-                    finding = {
-                        'source': 'Nuclei',
-                        'module': module_label,
-                        'severity': severity,
-                        'description': "\n".join(desc_parts),
-                        'port': port_str
-                    }
-                    self._add_finding(host_ip, finding)
         except Exception as e:
             print(f"Error parsing Nuclei JSONL {jsonl_file}: {e}")
 
@@ -739,8 +767,8 @@ class HTMLReporter:
         # 2. Generate HTML
         html_content = self._get_html_template()
         
-        # Inject Data
-        json_data = json.dumps(self.data)
+        # Inject Data (escape '<' to prevent </script> breakout)
+        json_data = json.dumps(self.data).replace('<', '\\u003c')
         html_content = html_content.replace('/* DATA_placeholder */', f'const reportData = {json_data};')
         
         with open(output_file, 'w') as f:
@@ -930,8 +958,8 @@ class HTMLReporter:
                 item.innerHTML = `
                     <div style="width:100%">
                         <div style="display:flex; justify-content:space-between; align-items:center">
-                            <div>${ip}</div>
-                            <small style="color:#888">${host.hostname || ''}</small>
+                            <div>${escapeHtml(ip)}</div>
+                            <small style="color:#888">${escapeHtml(host.hostname || '')}</small>
                         </div>
                         ${sevHtml}
                     </div>`;
@@ -942,7 +970,7 @@ class HTMLReporter:
             reportData.vulns.forEach((vuln, idx) => {
                 const item = document.createElement('div');
                 item.className = 'list-group-item';
-                item.innerHTML = `<div>${vuln.title}</div><span class="badge badge-${vuln.severity}">${vuln.severity}</span>`;
+                item.innerHTML = `<div>${escapeHtml(vuln.title)}</div><span class="badge badge-${escapeHtml(vuln.severity)}">${escapeHtml(vuln.severity)}</span>`;
                 item.onclick = () => showVuln(idx, item);
                 list.appendChild(item);
             });
@@ -999,8 +1027,8 @@ class HTMLReporter:
             findingsHtml += `
                 <div class="finding ${openClass}">
                     <div class="finding-header" onclick="this.parentElement.classList.toggle('open')">
-                        <strong>${portLabel}[${f.source}] ${f.module}</strong>
-                        <span class="badge badge-${f.severity}">${f.severity}</span>
+                        <strong>${escapeHtml(portLabel)}[${escapeHtml(f.source)}] ${escapeHtml(f.module)}</strong>
+                        <span class="badge badge-${escapeHtml(f.severity)}">${escapeHtml(f.severity)}</span>
                     </div>
                     <div class="finding-body"><div style="white-space: pre-wrap;">${escapeHtml(f.description)}</div></div>
                 </div>
@@ -1040,7 +1068,7 @@ class HTMLReporter:
 
         main.innerHTML = `
             <div class="card">
-                <h2>${ip} ${host.hostname ? '('+host.hostname+')' : ''}</h2>
+                <h2>${escapeHtml(ip)} ${host.hostname ? '('+escapeHtml(host.hostname)+')' : ''}</h2>
                 <p><strong>OS:</strong> ${host.os}</p>
                 
                 <h3>Findings (${host.findings.length})</h3>
@@ -1063,7 +1091,7 @@ class HTMLReporter:
         let findingsHtml = '';
         vuln.findings.forEach(f => {
             let hostsHtml = '<ul style="margin: 5px 0; padding-left: 20px;">';
-            f.hosts.forEach(h => hostsHtml += `<li>${h}</li>`);
+            f.hosts.forEach(h => hostsHtml += `<li>${escapeHtml(h)}</li>`);
             hostsHtml += '</ul>';
             
             findingsHtml += `
@@ -1084,7 +1112,7 @@ class HTMLReporter:
 
         main.innerHTML = `
             <div class="card">
-                <h2>${vuln.title} <span class="badge badge-${vuln.severity}">${vuln.severity}</span></h2>
+                <h2>${escapeHtml(vuln.title)} <span class="badge badge-${escapeHtml(vuln.severity)}">${escapeHtml(vuln.severity)}</span></h2>
                 ${findingsHtml}
             </div>
         `;
@@ -1096,7 +1124,7 @@ class HTMLReporter:
         const main = document.getElementById('mainView');
         
         let hostsHtml = '<ul>';
-        pData.hosts.forEach(h => hostsHtml += `<li>${h}</li>`);
+        pData.hosts.forEach(h => hostsHtml += `<li>${escapeHtml(h)}</li>`);
         hostsHtml += '</ul>';
         
         let findingsHtml = '';
@@ -1108,8 +1136,8 @@ class HTMLReporter:
                 findingsHtml += `
                     <div class="finding ${openClass}">
                         <div class="finding-header" onclick="this.parentElement.classList.toggle('open')">
-                            <strong>${f.host} - [${f.source}] ${f.module}</strong>
-                            <span class="badge badge-${f.severity}">${f.severity}</span>
+                            <strong>${escapeHtml(f.host)} - [${escapeHtml(f.source)}] ${escapeHtml(f.module)}</strong>
+                            <span class="badge badge-${escapeHtml(f.severity)}">${escapeHtml(f.severity)}</span>
                         </div>
                         <div class="finding-body">${escapeHtml(f.description)}</div>
                     </div>
