@@ -142,6 +142,10 @@ class ConfigManager:
             config['tcp_ports'] = sorted(list(tcp_ports))
             config['udp_ports'] = sorted(list(udp_ports))
 
+            if not config['modules_nmap']:
+                print("Warning: no NSE scripts available (modules_nmap empty). "
+                      "Run 'analyze' against an nmap scripts directory or provide a default.conf to enable the nmap engine.")
+
         # Enforce key order
         ordered_config = {
             'firm_name': firm_name,

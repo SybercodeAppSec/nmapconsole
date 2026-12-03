@@ -33,7 +33,6 @@
             "http-backup-finder",
             "http-cakephp-version",
             "http-chrono",
-            "http-coldfusion-subzero",
             "http-config-backup",
             "http-cors",
             "http-default-accounts",
@@ -61,7 +60,6 @@
             "http-auth-finder",
             "http-avaya-ipoffice-users",
             "http-backup-finder",
-            "http-coldfusion-subzero",
             "http-config-backup",
             "http-cors",
             "http-default-accounts",
@@ -146,9 +144,7 @@
             "realvnc-auth-bypass",
             "vnc-info"
         ],
-        "500": [
-            "ike-version"
-        ],
+        "500": [],
         "548": [
             "afp-path-vuln",
             "afp-serverinfo"
@@ -162,27 +158,17 @@
             "smb-ls",
             "smb-os-discovery",
             "smb-security-mode",
-            "smb-vuln-conficker",
             "smb-vuln-cve-2017-7494",
-            "smb-vuln-cve2009-3103",
-            "smb-vuln-ms06-025",
-            "smb-vuln-ms07-029",
-            "smb-vuln-ms08-067",
-            "smb-vuln-ms10-054",
             "smb-vuln-ms10-061",
             "smb-vuln-ms17-010",
-            "smb-vuln-regsvc-dos",
             "smb-vuln-webexec",
             "smb2-security-mode",
             "smb2-vuln-uptime"
         ],
         "21": [
             "ftp-anon",
-            "ftp-bounce",
             "ftp-libopie",
-            "ftp-proftpd-backdoor",
             "ftp-syst",
-            "ftp-vsftpd-backdoor",
             "ftp-vuln-cve2010-4221"
         ],
         "22": [
@@ -206,8 +192,7 @@
         "623": [
             "ipmi-brute",
             "ipmi-cipher-zero",
-            "ipmi-version",
-            "supermicro-ipmi-conf"
+            "ipmi-version"
         ],
         "502": [
             "modbus-discover"
@@ -241,7 +226,6 @@
         "53": [
             "dns-nsid",
             "dns-recursion",
-            "dns-service-discovery",
             "dns-zone-transfer"
         ],
         "25": [
@@ -274,9 +258,7 @@
         "8554": [
             "rtsp-methods"
         ],
-        "1900": [
-            "upnp-info"
-        ],
+        "1900": [],
         "70": [
             "http-headers",
             "http-title"
@@ -306,9 +288,7 @@
         "631": [
             "cups-info"
         ],
-        "10001": [
-            "ubiquiti-discovery"
-        ]
+        "10001": []
     },
     "tcp_ports": [
         21,

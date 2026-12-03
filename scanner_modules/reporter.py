@@ -197,7 +197,7 @@ class HTMLReporter:
                 'auxiliary/scanner/misc/sunrpc_portmapper',
                 'auxiliary/scanner/smb/smb_version',
                 'auxiliary/scanner/ftp/ftp_version',
-                'vnc-info', 'redis-info', 'memcached-info',
+                'redis-info', 'memcached-info',
                 'ssh-auth-methods', 'ssh-hostkey', 'ssh2-enum-algos',
                 'rdp-enum-encryption', 'rdp-ntlm-info', 'smb-os-discovery',
                 'smb-security-mode', 'smb2-security-mode', 'ipmi-version',
@@ -382,7 +382,7 @@ class HTMLReporter:
             filename = os.path.basename(txt_file)
             # Try to extract info from filename: msf_results_<port>_<module>.txt
             parts = filename.replace('msf_results_', '').replace('.txt', '').split('_', 1)
-            port = parts[0] if len(parts) > 0 else 'unknown'
+            port = f"{parts[0]}/tcp" if parts else 'unknown'
             module = parts[1] if len(parts) > 1 else 'unknown'
             
             with open(txt_file, 'r', errors='ignore') as f:
@@ -555,14 +555,15 @@ class HTMLReporter:
                     severity = 'Info'
                 
                 # Register Host if new
-                if host != 'Unknown Host' and host not in self.data['hosts']:
+                if host not in self.data['hosts']:
                      self.data['hosts'][host] = {
                         'hostname': '',
                         'os': 'Unknown',
                         'ports': [],
                         'findings': []
                     }
-                     self.data['scan_info']['total_hosts'] += 1
+                     if host != 'Unknown Host':
+                         self.data['scan_info']['total_hosts'] += 1
 
                 finding = {
                     'source': 'NetExec',
@@ -670,7 +671,10 @@ class HTMLReporter:
         new_rank = severity_rank.get(finding['severity'], 5)
         
         if new_rank < current_rank:
+            was_counted = group['severity'] in ('High', 'Critical')
             group['severity'] = finding['severity']
+            if group['severity'] in ('High', 'Critical') and not was_counted:
+                self.data['scan_info']['total_vulns'] += 1
 
         # 3. Add the specific finding description to the group
         desc_entry = None

@@ -5,6 +5,13 @@ import time
 import signal
 from .runner import fix_permissions
 
+# NSE scripts that brute-force or spray credentials; skipped when opsec_safe
+NSE_OPSEC_UNSAFE = {
+    'ipmi-brute', 'snmp-brute', 'mysql-enum', 'http-default-accounts',
+    'rtsp-url-brute', 'http-iis-short-name-brute', 'ssh-auth-methods',
+    'smtp-open-relay',
+}
+
 class NmapRunner:
     def __init__(self, config_file='config.json', inventory_file='inventory.json', checkpoint_file='checkpoint.json'):
         self.config_file = config_file
@@ -25,7 +32,10 @@ class NmapRunner:
         if not os.path.exists(self.checkpoint_file):
             return {'completed_scans': []}
         with open(self.checkpoint_file, 'r') as f:
-            return json.load(f)
+            cp = json.load(f)
+        if not isinstance(cp, dict) or 'completed_scans' not in cp:
+            return {'completed_scans': []}
+        return cp
 
     def _save_checkpoint(self):
         with open(self.checkpoint_file, 'w') as f:
@@ -74,6 +84,12 @@ class NmapRunner:
                 ips = target_groups[port][proto]
                 if not ips:
                     continue
+
+                # OPSEC gate: drop brute-force-class scripts when opsec_safe
+                if self.config.get('opsec_safe'):
+                    scripts = [s for s in scripts if s not in NSE_OPSEC_UNSAFE]
+                    if not scripts:
+                        continue
 
                 # Prepare scripts argument
                 script_arg = ",".join(scripts)
@@ -127,10 +143,19 @@ class NmapRunner:
                 cmd.extend(["-iL", target_file])
                 cmd.extend(["-oA", output_base])
                 
-                # Add custom nmap args
+                # Add custom nmap args (scan-type/port flags stripped; those are set above)
                 nmap_args = self.config.get('nmap_args', '')
                 if nmap_args:
-                    cmd.extend(nmap_args.split())
+                    skip_next = False
+                    for arg in nmap_args.split():
+                        if skip_next:
+                            skip_next = False
+                            continue
+                        if arg in ['-sS', '-sT', '-sU', '-p']:
+                            if arg == '-p':
+                                skip_next = True
+                            continue
+                        cmd.append(arg)
                 
                 # Add exclusions
                 if 'exclude_ips' in self.config and self.config['exclude_ips']:

@@ -43,6 +43,16 @@ class ScanRunner:
         self.inventory = self._load_json(inventory_file)
         self.timeout = self.config.get('msf_timeout', 0)
         self.checkpoint = self._load_checkpoint()
+        # module path -> target protocol, from modules.json (may not exist; optional)
+        mdb_path = self.config.get('modules_db', 'modules.json')
+        if not os.path.isabs(mdb_path):
+            mdb_path = os.path.join(os.path.dirname(self.config_file), mdb_path)
+        mdb = self._load_json(mdb_path)
+        self.module_protocols = {}
+        for mods in mdb.values():
+            for m in mods:
+                if isinstance(m, dict) and m.get('info', {}).get('protocol'):
+                    self.module_protocols[m['path']] = m['info']['protocol']
 
     def _load_json(self, path):
         if not os.path.exists(path):
@@ -54,19 +64,26 @@ class ScanRunner:
         if not os.path.exists(self.checkpoint_file):
             return {'completed_scans': []}
         with open(self.checkpoint_file, 'r') as f:
-            return json.load(f)
+            cp = json.load(f)
+        if not isinstance(cp, dict) or 'completed_scans' not in cp:
+            return {'completed_scans': []}
+        return cp
 
     def _save_checkpoint(self):
         with open(self.checkpoint_file, 'w') as f:
             json.dump(self.checkpoint, f, indent=4)
 
     def _get_module_protocol(self, port, module_path):
-        # Determine protocol based on config ports
+        # Prefer the module's own target protocol from modules.json (authoritative,
+        # resolves dual-listed ports like 53/161 that live in both tcp/udp port lists)
+        proto = self.module_protocols.get(module_path)
+        if proto:
+            return proto
         if port in self.config.get('udp_ports', []):
             return 'udp'
         if port in self.config.get('tcp_ports', []):
             return 'tcp'
-            
+
         # Fallback/Default
         return 'tcp'
 
