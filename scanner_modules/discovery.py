@@ -41,9 +41,11 @@ class DiscoveryManager:
             if skip_next:
                 skip_next = False
                 continue
-            if arg in ['-sS', '-sT', '-sU', '-p']:
+            if arg in ['-sS', '-sT', '-sU', '-p'] or arg.startswith(('-p', '-sS', '-sT', '-sU')):
+                # -p consumes the following token as its port spec; attached forms
+                # like -p1-100 or -sS carry the value inline and must also be dropped
+                # (nmap rejects a second -p: "Only 1 -p option allowed")
                 if arg == '-p':
-                    # -p consumes the following token as its port spec
                     skip_next = True
                 continue
             filtered_args.append(arg)

@@ -63,15 +63,22 @@ class ScanRunner:
     def _load_checkpoint(self):
         if not os.path.exists(self.checkpoint_file):
             return {'completed_scans': []}
-        with open(self.checkpoint_file, 'r') as f:
-            cp = json.load(f)
+        try:
+            with open(self.checkpoint_file, 'r') as f:
+                cp = json.load(f)
+        except (json.JSONDecodeError, ValueError):
+            # SIGQUIT mid-save or manual edit truncated the file; never block scans on resume state
+            return {'completed_scans': []}
         if not isinstance(cp, dict) or 'completed_scans' not in cp:
             return {'completed_scans': []}
         return cp
 
     def _save_checkpoint(self):
-        with open(self.checkpoint_file, 'w') as f:
+        # atomic: Ctrl-B during a save must not leave a truncated checkpoint behind
+        tmp = self.checkpoint_file + '.tmp'
+        with open(tmp, 'w') as f:
             json.dump(self.checkpoint, f, indent=4)
+        os.replace(tmp, self.checkpoint_file)
 
     def _get_module_protocol(self, port, module_path):
         # Prefer the module's own target protocol from modules.json (authoritative,
@@ -212,9 +219,20 @@ class ScanRunner:
                         self._kill_process_group(proc)
                         raise SystemExit(128 + signum)
 
+                    def _on_term(signum, frame):
+                        # SIGTERM/SIGHUP: detached msfconsole would otherwise orphan and
+                        # keep spooling to the same results file as the resumed run
+                        self._kill_process_group(proc)
+                        raise SystemExit(128 + signum)
+
                     try:
                         if has_sigquit:
                             signal.signal(signal.SIGQUIT, _on_sigquit)
+                        prev_term = signal.getsignal(signal.SIGTERM)
+                        prev_hup = signal.getsignal(signal.SIGHUP) if hasattr(signal, 'SIGHUP') else None
+                        signal.signal(signal.SIGTERM, _on_term)
+                        if hasattr(signal, 'SIGHUP'):
+                            signal.signal(signal.SIGHUP, _on_term)
                         proc = subprocess.Popen(
                             cmd,
                             start_new_session=True,
@@ -252,6 +270,9 @@ class ScanRunner:
                     finally:
                         if has_sigquit and prev_sigquit is not None:
                             signal.signal(signal.SIGQUIT, prev_sigquit)
+                        signal.signal(signal.SIGTERM, prev_term)
+                        if hasattr(signal, 'SIGHUP') and prev_hup is not None:
+                            signal.signal(signal.SIGHUP, prev_hup)
 
         print("Scan phase complete.")
 
