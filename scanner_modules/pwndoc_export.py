@@ -15,6 +15,7 @@ from .reporter import HTMLReporter
 CVE_PATTERN = re.compile(r'\bCVE-\d{4}-\d{4,7}\b', re.IGNORECASE)
 
 # Reporter severity -> PwnDoc priority (client standard).
+# 'Info' intentionally absent: export_pwndoc_findings filters Info before payload build.
 SEVERITY_PRIORITY = {'Critical': 4, 'High': 3, 'Medium': 2, 'Low': 1}
 SEVERITY_TR = {'Critical': 'kritik', 'High': 'yüksek', 'Medium': 'orta', 'Low': 'düşük', 'Info': 'bilgi'}
 

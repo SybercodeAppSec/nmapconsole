@@ -35,7 +35,11 @@ class NucleiRunner:
         if not os.path.exists(self.checkpoint_file):
             return {'completed_scans': []}
         with open(self.checkpoint_file, 'r') as f:
-            return json.load(f)
+            cp = json.load(f)
+        # normalize like runner/nmap: valid JSON of wrong shape must not crash the phase
+        if not isinstance(cp, dict) or 'completed_scans' not in cp:
+            return {'completed_scans': []}
+        return cp
 
     def _save_checkpoint(self):
         with open(self.checkpoint_file, 'w') as f:
