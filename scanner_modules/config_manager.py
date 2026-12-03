@@ -145,7 +145,7 @@ class ConfigManager:
 
             if not config['modules_nmap']:
                 print("Warning: no NSE scripts available (modules_nmap empty). "
-                      "Run 'analyze' against an nmap scripts directory or provide a default.conf to enable the nmap engine.")
+                      "Provide a default.conf with modules_nmap entries to enable the nmap engine.")
 
         # Enforce key order
         ordered_config = {

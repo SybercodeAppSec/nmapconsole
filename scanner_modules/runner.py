@@ -167,7 +167,7 @@ class ScanRunner:
                             f.write(f"{ip}\n")
                 
                 # Construct MSF command
-                output_file = os.path.join(output_dir, f"msf_results_{port}_{module_path.replace('/', '_')}.txt")
+                output_file = os.path.join(output_dir, f"msf_results_{port}_{module_proto}_{module_path.replace('/', '_')}.txt")
                 
                 threads = self.config.get('threads', 25)
                 

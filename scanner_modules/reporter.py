@@ -382,12 +382,23 @@ class HTMLReporter:
             # Try to extract info from filename: msf_results_<port>_<module>.txt
             parts = filename.replace('msf_results_', '').replace('.txt', '').split('_', 1)
             port = 'unknown'
-            if parts:
-                # UDP-only ports (per nmap inventory) must not be mislabeled /tcp
-                if f"{parts[0]}/udp" in self.data['ports'] and f"{parts[0]}/tcp" not in self.data['ports']:
+            proto_hint = None
+            if parts and parts[0].isdigit():
+                rest = parts[1] if len(parts) > 1 else ''
+                # runner embeds the module protocol after the port; legacy files omit it
+                if rest.startswith(('tcp_', 'udp_')):
+                    proto_hint = rest[:3]
+                    rest = rest[4:]
+                if proto_hint == 'udp':
+                    port = f"{parts[0]}/udp"
+                elif proto_hint == 'tcp':
+                    port = f"{parts[0]}/tcp"
+                elif f"{parts[0]}/udp" in self.data['ports'] and f"{parts[0]}/tcp" not in self.data['ports']:
+                    # legacy filename without proto: fall back to nmap inventory
                     port = f"{parts[0]}/udp"
                 else:
                     port = f"{parts[0]}/tcp"
+                parts = [parts[0], rest] if rest else [parts[0]]
             module = parts[1] if len(parts) > 1 else 'unknown'
             
             with open(txt_file, 'r', errors='ignore') as f:
@@ -832,11 +843,15 @@ class HTMLReporter:
             print(f"Output directory {self.output_dir} not found.")
             return
 
-        for filename in os.listdir(self.output_dir):
-            filepath = os.path.join(self.output_dir, filename)
+        # inventory first: msf/nxc/nuclei parsers consult self.data['ports'] (and
+        # hosts), so parse order must not depend on os.listdir's arbitrary order
+        for filename in sorted(os.listdir(self.output_dir)):
             if filename.endswith('.xml'):
-                self.parse_nmap_xml(filepath)
-            elif filename.startswith('msf_results_') and filename.endswith('.txt'):
+                self.parse_nmap_xml(os.path.join(self.output_dir, filename))
+
+        for filename in sorted(os.listdir(self.output_dir)):
+            filepath = os.path.join(self.output_dir, filename)
+            if filename.startswith('msf_results_') and filename.endswith('.txt'):
                 self.parse_msf_output(filepath)
             elif filename.startswith('nxc_') and filename.endswith('.txt'):
                 # Raw tool-output dumps (relay lists, hash files) are not scan logs
