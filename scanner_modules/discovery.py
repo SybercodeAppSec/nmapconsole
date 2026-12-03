@@ -33,23 +33,20 @@ class DiscoveryManager:
         if not nmap_args: # Handle empty string case
             nmap_args = default_args
         
-        # Filter out scan flags from nmap_args to avoid conflicts
+        # Filter out scan flags (and their attached values, e.g. -p 1-100) to avoid conflicts
         args_list = nmap_args.split()
-        filtered_args = [a for a in args_list if a not in ['-sS', '-sT', '-sU', '-p']]
-        
-        # Base command construction
-        base_cmd = ["nmap"]
-        base_cmd.extend(filtered_args)
-        
-        # Add exclusions
-        if 'exclude_ips' in self.config and self.config['exclude_ips']:
-            base_cmd.append("--exclude")
-            base_cmd.append(",".join(self.config['exclude_ips']))
-
-        if isinstance(subnet, list):
-            base_cmd.extend(subnet)
-        else:
-            base_cmd.append(subnet)
+        filtered_args = []
+        skip_next = False
+        for arg in args_list:
+            if skip_next:
+                skip_next = False
+                continue
+            if arg in ['-sS', '-sT', '-sU', '-p']:
+                if arg == '-p':
+                    # -p consumes the following token as its port spec
+                    skip_next = True
+                continue
+            filtered_args.append(arg)
 
         xml_files = []
 
@@ -151,11 +148,12 @@ class DiscoveryManager:
                 if scaninfo is not None:
                     protocol = scaninfo.get('protocol', 'tcp')
                 
-                # Fallback: check filename
-                if 'udp' in xml_file.lower():
-                    protocol = 'udp'
-                elif 'tcp' in xml_file.lower():
-                    protocol = 'tcp'
+                # Fallback (only when scaninfo lacks protocol): check filename
+                if scaninfo is None or scaninfo.get('protocol') is None:
+                    if 'udp' in xml_file.lower():
+                        protocol = 'udp'
+                    elif 'tcp' in xml_file.lower():
+                        protocol = 'tcp'
 
                 for host in root.findall('host'):
                     status = host.find('status')
