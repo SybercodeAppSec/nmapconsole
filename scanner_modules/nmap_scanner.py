@@ -163,11 +163,13 @@ class NmapRunner:
                         proc.wait(timeout=hard_timeout)
                         if proc.returncode == 124 and self.timeout > 0:
                             print(f"NSE scan for port {port} hit timeout ({self.timeout}s), marked done to avoid re-run.")
-                            self.checkpoint['completed_scans'].append(scan_id)
-                            self._save_checkpoint()
+                            if scan_id not in self.checkpoint['completed_scans']:
+                                self.checkpoint['completed_scans'].append(scan_id)
+                                self._save_checkpoint()
                         elif proc.returncode in (0, None):
-                            self.checkpoint['completed_scans'].append(scan_id)
-                            self._save_checkpoint()
+                            if scan_id not in self.checkpoint['completed_scans']:
+                                self.checkpoint['completed_scans'].append(scan_id)
+                                self._save_checkpoint()
                         else:
                             print(f"NSE scan for port {port} exited with code {proc.returncode}; not marking checkpoint complete.")
                         # Fix permissions for generated files (xml, nmap, gnmap)
@@ -182,8 +184,9 @@ class NmapRunner:
                     except subprocess.TimeoutExpired:
                         print(f"Hard timeout expired for {scan_id}, killing process group...")
                         self._kill_process_group(proc)
-                        self.checkpoint['completed_scans'].append(scan_id)
-                        self._save_checkpoint()
+                        if scan_id not in self.checkpoint['completed_scans']:
+                            self.checkpoint['completed_scans'].append(scan_id)
+                            self._save_checkpoint()
                     except Exception as e:
                         print(f"An error occurred: {e}")
                         self._kill_process_group(proc)

@@ -11,6 +11,7 @@ from scanner_modules.html_generator import HtmlGenerator
 from scanner_modules.nmap_scanner import NmapRunner
 from scanner_modules.nxc_scanner import NxcRunner
 from scanner_modules.nuclei_scanner import NucleiRunner
+from scanner_modules.server import ConfigServer
 import termios
 import tty
 
@@ -133,7 +134,7 @@ def main():
     scan_parser.add_argument('--config', default='config.json', help='Configuration file')
     scan_parser.add_argument('--inventory', default='inventory.json', help='Inventory file')
     scan_parser.add_argument('--checkpoint', default='checkpoint.json', help='Checkpoint file')
-    scan_parser.add_argument('--timeout', type=int, default=600, help='Timeout per module in seconds')
+    scan_parser.add_argument('--timeout', type=int, default=None, help='Timeout per module in seconds (overrides config)')
     scan_parser.add_argument('--dry-run', action='store_true', help='Print command without running')
     scan_parser.add_argument('--force', action='store_true', help='Force run even if already completed')
 

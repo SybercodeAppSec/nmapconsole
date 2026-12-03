@@ -49,15 +49,12 @@ class ConfigManager:
         exclude_ips = self._get_local_ips()
         
         # Validate scan_type
-        if scan_type == 'all':
-            print("Error: 'all' is not a valid scan_type. Please specify 'tcp', 'udp', or 'tcp,udp'.")
-            return
-
-        valid_types = ['tcp', 'udp']
-        for t in scan_type.split(','):
-            if t.strip() not in valid_types:
-                print(f"Error: Invalid scan_type '{t}'. Must be 'tcp' or 'udp'.")
-                return
+        if scan_type != 'all':
+            valid_types = ['tcp', 'udp']
+            for t in scan_type.split(','):
+                if t.strip() not in valid_types:
+                    print(f"Error: Invalid scan_type '{t}'. Must be 'tcp', 'udp', 'tcp,udp' or 'all'.")
+                    return
         
         # Handle subnet argument (string or file path)
         subnet_list = []

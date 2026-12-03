@@ -70,7 +70,10 @@ class ScanRunner:
         # Fallback/Default
         return 'tcp'
 
-    def run_scan(self, dry_run=False, timeout=600, force=False):
+    def run_scan(self, dry_run=False, timeout=None, force=False):
+        # CLI --timeout overrides config msf_timeout when explicitly given
+        if timeout is not None:
+            self.timeout = timeout
         # Group IPs by port AND protocol
         # target_groups[port][protocol] = [ips]
         target_groups = {}
@@ -205,18 +208,21 @@ class ScanRunner:
                         if proc.returncode == 124 and self.timeout > 0:
                             # system timeout fired (module was killed by timeout)
                             print(f"Module {scan_id} hit timeout ({self.timeout}s), marked done to avoid re-run.")
-                            self.checkpoint['completed_scans'].append(scan_id)
-                            self._save_checkpoint()
+                            if scan_id not in self.checkpoint['completed_scans']:
+                                self.checkpoint['completed_scans'].append(scan_id)
+                                self._save_checkpoint()
                         elif proc.returncode in (0, None):
-                            self.checkpoint['completed_scans'].append(scan_id)
-                            self._save_checkpoint()
+                            if scan_id not in self.checkpoint['completed_scans']:
+                                self.checkpoint['completed_scans'].append(scan_id)
+                                self._save_checkpoint()
                         else:
                             print(f"Scan for {scan_id} exited with code {proc.returncode}; not marking checkpoint complete.")
                     except subprocess.TimeoutExpired:
                         print(f"Hard timeout expired for {scan_id}, killing process group...")
                         self._kill_process_group(proc)
-                        self.checkpoint['completed_scans'].append(scan_id)
-                        self._save_checkpoint()
+                        if scan_id not in self.checkpoint['completed_scans']:
+                            self.checkpoint['completed_scans'].append(scan_id)
+                            self._save_checkpoint()
                     except KeyboardInterrupt:
                         print(f"\n[!] Skipping current module: {module_path}...")
                         self._kill_process_group(proc)

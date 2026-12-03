@@ -142,7 +142,9 @@ class ModuleAnalyzer:
                         if f"/{service}/" in path_lower or f"\\{service}\\" in path_lower:
                             rport = port
                             break
-                # Check filename contains service
+                if rport is None:
+                    # Fallback: filename mentions the service (weaker signal, checked after path)
+                    for service, port in path_based_ports.items():
                         if service in filename:
                             rport = port
                             break
@@ -154,8 +156,9 @@ class ModuleAnalyzer:
             else:
                 # Check for known UDP services
                 udp_services = [
-                    'snmp', 'tftp', 'ntp', 'dns', 'dhcp', 'netbios', 'isakmp', 
-                    'udp', 'radius', 'syslog', 'ipmi', 'citrix', 'memcached', 
+                    'snmp', 'tftp', 'ntp', 'dhcp', 'netbios', 'isakmp',
+                    'udp', 'radius', 'syslog', 'ipmi',
+                    'memcached',
                     'openvpn', 'raknet', 'steam', 'teamspeak', 'wireguard'
                 ]
                 path_lower = file_path.lower()
