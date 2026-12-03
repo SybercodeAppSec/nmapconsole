@@ -275,10 +275,10 @@ class NxcRunner:
         if ssh_targets:
             self.scan_protocol('ssh', ssh_targets, dry_run, ignore_domain=True, force=force)
 
-        # FTP (21)
+        # FTP (21) - nxc 1.5.1 ftp accepts neither -d nor --local-auth
         ftp_targets = self.get_targets_for_port(21)
         if ftp_targets:
-            self.scan_protocol('ftp', ftp_targets, dry_run, force=force)
+            self.scan_protocol('ftp', ftp_targets, dry_run, ignore_domain=True, force=force)
 
         # RDP (3389)
         rdp_targets = self.get_targets_for_port(3389)
