@@ -84,6 +84,9 @@ OPSEC_UNSAFE_MODULES = [
     "badsuccessor",     # DMSA takeover check
 ]
 
+# DC modules that only support the LDAP protocol (nxc 1.5.1 supported_protocols)
+DC_LDAP_MODULES = ["badsuccessor", "dump-computers", "resetnightmare"]
+
 
 class NxcRunner:
     def __init__(self, config_file, inventory_file, checkpoint_file):
@@ -336,11 +339,15 @@ class NxcRunner:
         # ---- 5. DC specific modules ----
         dc_targets = [ip for ip in targets if self.is_dc(ip, inventory)]
         if dc_targets:
+            # ldap-only modules need domain creds (no --local-auth on ldap)
+            dc_ldap_creds = self._get_creds_args(ignore_domain=self.domain in ('local-auth', 'localauth'))
             for module in DC_MODULES:
                 if self.opsec_safe and module in OPSEC_UNSAFE_MODULES:
                     print(f"[opsec_safe] Skipping noisy module: {module}")
                     continue
-                self.run_command(["nxc", "smb", *dc_targets, *creds, "-M", module], f"{base_log}_dc_{module}.txt", dry_run, force)
+                proto = 'ldap' if module in DC_LDAP_MODULES else 'smb'
+                mcreds = dc_ldap_creds if proto == 'ldap' else creds
+                self.run_command(["nxc", proto, *dc_targets, *mcreds, "-M", module], f"{base_log}_dc_{module}.txt", dry_run, force)
 
     def scan_ldap(self, targets, dry_run, force=False):
         base_log = os.path.join(self.output_dir, "nxc_ldap")
