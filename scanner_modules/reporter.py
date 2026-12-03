@@ -996,7 +996,7 @@ class HTMLReporter:
                 item.innerHTML = `
                     <div style="width: 100%;">
                         <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <div style="font-weight: 500;">${port}</div>
+                            <div style="font-weight: 500;">${escapeHtml(port)}</div>
                             <small style="color: #666;">${pData.hosts.length} Hosts</small>
                         </div>
                         ${sevHtml}
@@ -1062,14 +1062,14 @@ class HTMLReporter:
             
             if (!hasFindings) sevHtml = '-';
 
-            portsHtml += `<tr><td>${p.id}</td><td>${p.protocol}</td><td>${p.service}</td><td>${sevHtml}</td></tr>`;
+            portsHtml += `<tr><td>${escapeHtml(p.id)}</td><td>${escapeHtml(p.protocol)}</td><td>${escapeHtml(p.service)}</td><td>${sevHtml}</td></tr>`;
         });
         portsHtml += '</tbody></table>';
 
         main.innerHTML = `
             <div class="card">
                 <h2>${escapeHtml(ip)} ${host.hostname ? '('+escapeHtml(host.hostname)+')' : ''}</h2>
-                <p><strong>OS:</strong> ${host.os}</p>
+                <p><strong>OS:</strong> ${escapeHtml(host.os)}</p>
                 
                 <h3>Findings (${host.findings.length})</h3>
                 ${findingsHtml || '<p>No findings recorded.</p>'}
@@ -1149,8 +1149,8 @@ class HTMLReporter:
 
         main.innerHTML = `
             <div class="card">
-                <h2>Port ${port}</h2>
-                <p>Protocol: ${pData.protocol}</p>
+                <h2>Port ${escapeHtml(port)}</h2>
+                <p>Protocol: ${escapeHtml(pData.protocol)}</p>
                 
                 <h3>Findings (${pData.findings ? pData.findings.length : 0})</h3>
                 ${findingsHtml}
@@ -1162,8 +1162,8 @@ class HTMLReporter:
     }
 
     function escapeHtml(text) {
-        if (!text) return '';
-        return text.replace(/&/g, "&amp;")
+        if (text === null || text === undefined) return '';
+        return String(text).replace(/&/g, "&amp;")
                    .replace(/</g, "&lt;")
                    .replace(/>/g, "&gt;")
                    .replace(/"/g, "&quot;")
