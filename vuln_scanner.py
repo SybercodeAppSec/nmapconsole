@@ -114,8 +114,7 @@ def main():
     # Export Command
     export_parser = subparsers.add_parser('export', help='Export findings as PwnDoc-NG JSON')
     export_parser.add_argument('--output', help='Output file (default: <firm_dir>/pwndoc_findings.json)')
-    export_parser.add_argument('--firm', help='Specific firm to export')
-    export_parser.add_argument('--all', action='store_true', help='Export findings for all firms')
+    export_parser.add_argument('--firm', help='Specific firm to export (default: all firms)')
     export_parser.add_argument('--config', default='config.json', help='Configuration file')
 
     # Serve Command

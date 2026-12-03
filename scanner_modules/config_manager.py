@@ -1,6 +1,7 @@
 import socket
 import json
 import os
+import sys
 
 class ConfigManager:
     def __init__(self, modules_db_path='modules.json'):
@@ -54,7 +55,7 @@ class ConfigManager:
             for t in scan_type.split(','):
                 if t.strip() not in valid_types:
                     print(f"Error: Invalid scan_type '{t}'. Must be 'tcp', 'udp', 'tcp,udp' or 'all'.")
-                    return
+                    sys.exit(1)
         
         # Handle subnet argument (string or file path)
         subnet_list = []
@@ -68,7 +69,7 @@ class ConfigManager:
                             subnet_list.append(line)
             except Exception as e:
                 print(f"Error reading subnet file: {e}")
-                return
+                sys.exit(1)
         else:
             # Treat as single subnet string
             subnet_list = [subnet]
