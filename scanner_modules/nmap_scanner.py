@@ -144,7 +144,16 @@ class NmapRunner:
                     # opening a listener) can be killed entirely on timeout.
                     hard_timeout = self.timeout + 30 if self.timeout > 0 else None
                     proc = None
+                    has_sigquit = hasattr(signal, 'SIGQUIT')
+                    prev_sigquit = signal.getsignal(signal.SIGQUIT) if has_sigquit else None
+
+                    def _on_sigquit(signum, frame):
+                        self._kill_process_group(proc)
+                        raise SystemExit(128 + signum)
+
                     try:
+                        if has_sigquit:
+                            signal.signal(signal.SIGQUIT, _on_sigquit)
                         proc = subprocess.Popen(
                             cmd,
                             start_new_session=True,
@@ -154,16 +163,22 @@ class NmapRunner:
                         proc.wait(timeout=hard_timeout)
                         if proc.returncode == 124 and self.timeout > 0:
                             print(f"NSE scan for port {port} hit timeout ({self.timeout}s), marked done to avoid re-run.")
-                        elif proc.returncode not in (0, None):
-                            print(f"NSE scan for port {port} exited with code {proc.returncode}")
-                        self.checkpoint['completed_scans'].append(scan_id)
-                        self._save_checkpoint()
+                            self.checkpoint['completed_scans'].append(scan_id)
+                            self._save_checkpoint()
+                        elif proc.returncode in (0, None):
+                            self.checkpoint['completed_scans'].append(scan_id)
+                            self._save_checkpoint()
+                        else:
+                            print(f"NSE scan for port {port} exited with code {proc.returncode}; not marking checkpoint complete.")
                         # Fix permissions for generated files (xml, nmap, gnmap)
                         fix_permissions(output_dir)
                     except KeyboardInterrupt:
                         print(f"\n[!] Skipping current Nmap scan...")
                         self._kill_process_group(proc)
                         continue
+                    except SystemExit:
+                        fix_permissions(output_dir)
+                        raise
                     except subprocess.TimeoutExpired:
                         print(f"Hard timeout expired for {scan_id}, killing process group...")
                         self._kill_process_group(proc)
@@ -172,6 +187,9 @@ class NmapRunner:
                     except Exception as e:
                         print(f"An error occurred: {e}")
                         self._kill_process_group(proc)
+                    finally:
+                        if has_sigquit and prev_sigquit is not None:
+                            signal.signal(signal.SIGQUIT, prev_sigquit)
 
         print("NSE scan phase complete.")
 

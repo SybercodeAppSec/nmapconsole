@@ -222,7 +222,7 @@ def main():
         if 'msfconsole' in engines or 'msf' in engines:
             print("Starting MSF Scan Engine...")
             runner = ScanRunner(args.config, args.inventory, args.checkpoint)
-            runner.run_scan(args.dry_run, args.timeout)
+            runner.run_scan(args.dry_run, args.timeout, args.force)
         
         if 'nmap' in engines:
             print("Starting Nmap NSE Scan Engine...")

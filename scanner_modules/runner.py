@@ -70,7 +70,7 @@ class ScanRunner:
         # Fallback/Default
         return 'tcp'
 
-    def run_scan(self, dry_run=False, timeout=600):
+    def run_scan(self, dry_run=False, timeout=600, force=False):
         # Group IPs by port AND protocol
         # target_groups[port][protocol] = [ips]
         target_groups = {}
@@ -113,7 +113,7 @@ class ScanRunner:
 
                 scan_id = f"{port}:{module_path}"
                 
-                if scan_id in self.checkpoint['completed_scans']:
+                if scan_id in self.checkpoint['completed_scans'] and not force:
                     print(f"Skipping already completed scan: {scan_id}")
                     continue
 
@@ -185,7 +185,16 @@ class ScanRunner:
                     # just the parent ruby process.
                     hard_timeout = self.timeout + 30 if self.timeout > 0 else None
                     proc = None
+                    has_sigquit = hasattr(signal, 'SIGQUIT')
+                    prev_sigquit = signal.getsignal(signal.SIGQUIT) if has_sigquit else None
+
+                    def _on_sigquit(signum, frame):
+                        self._kill_process_group(proc)
+                        raise SystemExit(128 + signum)
+
                     try:
+                        if has_sigquit:
+                            signal.signal(signal.SIGQUIT, _on_sigquit)
                         proc = subprocess.Popen(
                             cmd,
                             start_new_session=True,
@@ -196,10 +205,13 @@ class ScanRunner:
                         if proc.returncode == 124 and self.timeout > 0:
                             # system timeout fired (module was killed by timeout)
                             print(f"Module {scan_id} hit timeout ({self.timeout}s), marked done to avoid re-run.")
-                        elif proc.returncode not in (0, None):
-                            print(f"Scan for {scan_id} exited with code {proc.returncode}")
-                        self.checkpoint['completed_scans'].append(scan_id)
-                        self._save_checkpoint()
+                            self.checkpoint['completed_scans'].append(scan_id)
+                            self._save_checkpoint()
+                        elif proc.returncode in (0, None):
+                            self.checkpoint['completed_scans'].append(scan_id)
+                            self._save_checkpoint()
+                        else:
+                            print(f"Scan for {scan_id} exited with code {proc.returncode}; not marking checkpoint complete.")
                     except subprocess.TimeoutExpired:
                         print(f"Hard timeout expired for {scan_id}, killing process group...")
                         self._kill_process_group(proc)
@@ -209,9 +221,14 @@ class ScanRunner:
                         print(f"\n[!] Skipping current module: {module_path}...")
                         self._kill_process_group(proc)
                         continue
+                    except SystemExit:
+                        raise
                     except Exception as e:
                         print(f"An error occurred: {e}")
                         self._kill_process_group(proc)
+                    finally:
+                        if has_sigquit and prev_sigquit is not None:
+                            signal.signal(signal.SIGQUIT, prev_sigquit)
 
         print("Scan phase complete.")
 
