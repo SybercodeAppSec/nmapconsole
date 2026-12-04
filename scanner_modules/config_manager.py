@@ -1,6 +1,7 @@
 import socket
 import json
 import os
+import sys
 
 class ConfigManager:
     def __init__(self, modules_db_path='modules.json'):
@@ -49,15 +50,12 @@ class ConfigManager:
         exclude_ips = self._get_local_ips()
         
         # Validate scan_type
-        if scan_type == 'all':
-            print("Error: 'all' is not a valid scan_type. Please specify 'tcp', 'udp', or 'tcp,udp'.")
-            return
-
-        valid_types = ['tcp', 'udp']
-        for t in scan_type.split(','):
-            if t.strip() not in valid_types:
-                print(f"Error: Invalid scan_type '{t}'. Must be 'tcp' or 'udp'.")
-                return
+        if scan_type != 'all':
+            valid_types = ['tcp', 'udp']
+            for t in scan_type.split(','):
+                if t.strip() not in valid_types:
+                    print(f"Error: Invalid scan_type '{t}'. Must be 'tcp', 'udp', 'tcp,udp' or 'all'.")
+                    sys.exit(1)
         
         # Handle subnet argument (string or file path)
         subnet_list = []
@@ -71,7 +69,7 @@ class ConfigManager:
                             subnet_list.append(line)
             except Exception as e:
                 print(f"Error reading subnet file: {e}")
-                return
+                sys.exit(1)
         else:
             # Treat as single subnet string
             subnet_list = [subnet]
@@ -88,7 +86,12 @@ class ConfigManager:
             config['firm_name'] = firm_name
             config['subnet'] = subnet_list
             config['scan_type'] = scan_type
-            config['scan_engine'] = scan_engine
+            # explicit CLI --engine wins, then default.conf's engine (generateconfig
+            # preserves it), then the built-in default
+            if scan_engine:
+                config['scan_engine'] = scan_engine
+            elif 'scan_engine' not in config:
+                config['scan_engine'] = 'msfconsole,nmap'
             config['exclude_ips'] = exclude_ips
             
             # Ensure required fields exist
@@ -145,6 +148,10 @@ class ConfigManager:
             config['tcp_ports'] = sorted(list(tcp_ports))
             config['udp_ports'] = sorted(list(udp_ports))
 
+            if not config['modules_nmap']:
+                print("Warning: no NSE scripts available (modules_nmap empty). "
+                      "Provide a default.conf with modules_nmap entries to enable the nmap engine.")
+
         # Enforce key order
         ordered_config = {
             'firm_name': firm_name,
@@ -158,7 +165,11 @@ class ConfigManager:
             'exclude_ips': exclude_ips
         }
         
-        # Add remaining keys from config
+        # Add remaining keys from config, but honor operator-supplied auth/opsec
+        # and engine choices from default.conf over the pre-seeded defaults
+        for k in ('username', 'password', 'domain', 'opsec_safe', 'scan_engine'):
+            if k in config and config[k] not in (None, '', False):
+                ordered_config[k] = config[k]
         for k, v in config.items():
             if k not in ordered_config:
                 ordered_config[k] = v

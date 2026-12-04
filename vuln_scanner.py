@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 import argparse
 import sys
 import os
@@ -10,6 +11,7 @@ from scanner_modules.html_generator import HtmlGenerator
 from scanner_modules.nmap_scanner import NmapRunner
 from scanner_modules.nxc_scanner import NxcRunner
 from scanner_modules.nuclei_scanner import NucleiRunner
+from scanner_modules.server import ConfigServer
 import termios
 import tty
 
@@ -77,6 +79,10 @@ def validate_config(config):
 
 def main():
     configure_terminal()
+    # unbuffered stage logs: redirected runs (nohup >> log) otherwise sit on an
+    # 8KB block buffer and look hung/empty mid-run
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(line_buffering=True)
     parser = argparse.ArgumentParser(description="Network Vulnerability Scanner")
     subparsers = parser.add_subparsers(dest='command', help='Command to run')
 
@@ -91,8 +97,8 @@ def main():
     init_parser = subparsers.add_parser('init', help='Initialize scan configuration')
     init_parser.add_argument('--firm', required=True, help='Firm name')
     init_parser.add_argument('--subnet', required=True, help='Target subnet (CIDR)')
-    init_parser.add_argument('--type', default='tcp,udp', help='Scan type (tcp, udp, tcp,udp)')
-    init_parser.add_argument('--engine', default='msfconsole,nmap', help='Scan engine (msfconsole, nmap, nxc, nuclei, or comma-separated)')
+    init_parser.add_argument('--type', default='tcp,udp', help='Scan type (tcp, udp, tcp,udp, all)')
+    init_parser.add_argument('--engine', default=None, help='Scan engine (msfconsole, nmap, nxc, nuclei, or comma-separated); overrides default.conf')
     init_parser.add_argument('--modules-db', default='modules.json', help='Path to modules database')
     init_parser.add_argument('--output', default='config.json', help='Output configuration file')
 
@@ -108,6 +114,12 @@ def main():
     report_parser.add_argument('--firm', help='Specific firm to report on')
     report_parser.add_argument('--all', action='store_true', help='Generate reports for all firms')
     report_parser.add_argument('--config', default='config.json', help='Configuration file')
+
+    # Export Command
+    export_parser = subparsers.add_parser('export', help='Export findings as PwnDoc-NG JSON')
+    export_parser.add_argument('--output', help='Output file (default: <firm_dir>/pwndoc_findings.json)')
+    export_parser.add_argument('--firm', help='Specific firm to export (default: all firms)')
+    export_parser.add_argument('--config', default='config.json', help='Configuration file')
 
     # Serve Command
     serve_parser = subparsers.add_parser('serve', help='Serve HTML report and API')
@@ -125,7 +137,7 @@ def main():
     scan_parser.add_argument('--config', default='config.json', help='Configuration file')
     scan_parser.add_argument('--inventory', default='inventory.json', help='Inventory file')
     scan_parser.add_argument('--checkpoint', default='checkpoint.json', help='Checkpoint file')
-    scan_parser.add_argument('--timeout', type=int, default=600, help='Timeout per module in seconds')
+    scan_parser.add_argument('--timeout', type=int, default=None, help='Timeout per MSF module in seconds (MSF engine only; other engines use their *_timeout config keys)')
     scan_parser.add_argument('--dry-run', action='store_true', help='Print command without running')
     scan_parser.add_argument('--force', action='store_true', help='Force run even if already completed')
 
@@ -194,6 +206,11 @@ def main():
             del config['exclude_ips']
         if 'scan_type' in config:
             del config['scan_type']
+        # never carry credentials into the reusable template (default.conf is
+        # commonly committed; blank here so client creds can't leak into git)
+        for cred_key in ('username', 'password', 'domain'):
+            if cred_key in config:
+                del config[cred_key]
 
         with open(args.output, 'w') as f:
             json.dump(config, f, indent=4)
@@ -212,22 +229,22 @@ def main():
         engines = [e.strip() for e in engines]
         
         if 'msfconsole' in engines or 'msf' in engines:
-            print("Starting MSF Scan Engine...")
+            print("Starting MSF Scan Engine...", flush=True)
             runner = ScanRunner(args.config, args.inventory, args.checkpoint)
-            runner.run_scan(args.dry_run, args.timeout)
+            runner.run_scan(args.dry_run, args.timeout, args.force)
         
         if 'nmap' in engines:
-            print("Starting Nmap NSE Scan Engine...")
+            print("Starting Nmap NSE Scan Engine...", flush=True)
             nmap_runner = NmapRunner(args.config, args.inventory, args.checkpoint)
             nmap_runner.run_scan(args.dry_run, args.force)
 
         if 'nxc' in engines or 'netexec' in engines:
-            print("Starting NetExec (nxc) Scan Engine...")
+            print("Starting NetExec (nxc) Scan Engine...", flush=True)
             nxc_runner = NxcRunner(args.config, args.inventory, args.checkpoint)
             nxc_runner.run_scan(args.dry_run, args.force)
 
         if 'nuclei' in engines:
-            print("Starting Nuclei Scan Engine...")
+            print("Starting Nuclei Scan Engine...", flush=True)
             nuclei_runner = NucleiRunner(args.config, args.inventory, args.checkpoint)
             nuclei_runner.run_scan(args.dry_run, args.force)
 
@@ -281,13 +298,50 @@ def main():
                 sys.exit(1)
                 
             print(f"No firm specified. Generating reports for all {len(firms)} firms found in {base_output_dir}...")
-            
+
             for firm in firms:
                 firm_dir = os.path.join(base_output_dir, firm)
                 output_file = f"scan_report_{firm}.html"
                 print(f"Generating report for firm: {firm}...")
                 reporter = HTMLReporter(output_dir=firm_dir)
                 reporter.generate_report(output_file)
+
+    elif args.command == 'export':
+        from scanner_modules.pwndoc_export import export_pwndoc_findings
+
+        # Load config for base output dir and PwnDoc custom field overrides
+        with open(args.config, 'r') as f:
+            config = json.load(f)
+        base_output_dir = config.get('output_dir', 'scans')
+        settings = {
+            'kokneden': config.get('pwndoc_kokneden'),
+            'erisimnoktasi': config.get('pwndoc_erisimnoktasi'),
+            'kullaniciprofili': config.get('pwndoc_kullaniciprofili'),
+        }
+
+        if args.firm:
+            firm_dir = os.path.join(base_output_dir, args.firm)
+            if not os.path.exists(firm_dir):
+                print(f"Error: Directory for firm {args.firm} not found at {firm_dir}")
+                sys.exit(1)
+            firms = [args.firm]
+        else:
+            if not os.path.exists(base_output_dir):
+                print(f"Error: Output directory {base_output_dir} not found.")
+                sys.exit(1)
+            firms = [d for d in os.listdir(base_output_dir) if os.path.isdir(os.path.join(base_output_dir, d))]
+            if not firms:
+                print(f"No firm directories found in {base_output_dir}.")
+                sys.exit(1)
+
+        for firm in firms:
+            firm_dir = os.path.join(base_output_dir, firm)
+            output_file = args.output
+            if output_file and len(firms) > 1:
+                root, ext = os.path.splitext(output_file)
+                output_file = f"{root}_{firm}{ext or '.json'}"
+            print(f"Exporting PwnDoc findings for firm: {firm}...")
+            export_pwndoc_findings(firm_dir, output_file, settings)
 
     elif args.command == 'serve':
         server = ConfigServer(args.port, args.config, args.html)

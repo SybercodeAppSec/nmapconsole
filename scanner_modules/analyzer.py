@@ -15,6 +15,13 @@ class ModuleAnalyzer:
                 content = f.read()
                 
             if not full_scan:
+                # Never include server/capture modules - they OPEN LISTENERS
+                # on the given port (e.g. auxiliary/server/capture/vnc binds
+                # 5900) and block the whole scan.
+                rel = os.path.relpath(file_path, self.aux_path)
+                if rel.split(os.sep)[0] == 'server':
+                    return None
+
                 # Check for authenticated mixins
                 # If it's an SMB Authenticated module, we only allow it if it's also a Scanner.
                 # Non-scanner authenticated modules (like gather/admin) usually require valid creds.
@@ -135,20 +142,23 @@ class ModuleAnalyzer:
                         if f"/{service}/" in path_lower or f"\\{service}\\" in path_lower:
                             rport = port
                             break
-                # Check filename contains service
+                if rport is None:
+                    # Fallback: filename mentions the service (weaker signal, checked after path)
+                    for service, port in path_based_ports.items():
                         if service in filename:
                             rport = port
                             break
 
             # Detect Protocol (TCP/UDP)
             protocol = 'tcp' # Default
-            if "Msf::Exploit::Remote::Udp" in content:
+            if "Msf::Exploit::Remote::Udp" in content or "Msf::Auxiliary::UDPScanner" in content:
                 protocol = 'udp'
             else:
                 # Check for known UDP services
                 udp_services = [
-                    'snmp', 'tftp', 'ntp', 'dns', 'dhcp', 'netbios', 'isakmp', 
-                    'udp', 'radius', 'syslog', 'ipmi', 'citrix', 'memcached', 
+                    'snmp', 'tftp', 'ntp', 'dhcp', 'netbios', 'isakmp',
+                    'udp', 'radius', 'syslog', 'ipmi',
+                    'memcached',
                     'openvpn', 'raknet', 'steam', 'teamspeak', 'wireguard'
                 ]
                 path_lower = file_path.lower()
@@ -182,17 +192,22 @@ class ModuleAnalyzer:
             for file in files:
                 if file.endswith('.rb'):
                     full_path = os.path.join(root, file)
-                    # Construct module path (e.g., auxiliary/scanner/ssh/ssh_version)
+                    # Construct module path (e.g. auxiliary/scanner/ssh/ssh_version)
                     rel_path = os.path.relpath(full_path, self.msf_path)
                     module_path = os.path.splitext(rel_path)[0]
 
                     module_info = self.parse_module(full_path, full_scan)
-                    
-                    if module_info and module_info['rport'] is not None:
+
+                    if module_info is None:
+                        # filtered out (server/capture, auth mixin, sensitive opts):
+                        # parse_module returns None for policy exclusions
+                        continue
+
+                    if module_info['rport'] is not None:
                         port = module_info['rport']
                         if port not in self.modules:
                             self.modules[port] = []
-                        
+
                         self.modules[port].append({
                             'path': module_path,
                             'info': module_info
@@ -200,7 +215,7 @@ class ModuleAnalyzer:
 
                     else:
                         skipped_modules.append(module_path)
-        
+
         if skipped_modules:
             print(f"\n[!] Skipped {len(skipped_modules)} modules due to missing RPORT:")
             for mod in skipped_modules:

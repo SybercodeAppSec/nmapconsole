@@ -30,6 +30,8 @@ class HTMLReporter:
                 'smb-vuln-cve2009-3103', 'smb-vuln-ms06-025', 'smb-vuln-ms07-029', 
                 'smb-vuln-ms08-067', 'smb-vuln-ms10-054', 'smb-vuln-ms10-061', 
                 'smb-vuln-ms17-010', 'smb-vuln-regsvc-dos', 'smb-double-pulsar-backdoor',
+                'smb-vuln-webexec', 'smb-vuln-conficker',
+                'mysql-vuln-cve2012-2122', 'supermicro-ipmi-conf',
                 # MSF
                 'auxiliary/scanner/mssql/mssql_login',
                 'auxiliary/scanner/ftp/ftp_login',
@@ -39,16 +41,45 @@ class HTMLReporter:
                 'auxiliary/scanner/smb/smb_ms17_010',
                 'auxiliary/scanner/rdp/cve_2019_0708_bluekeep',
                 'auxiliary/scanner/rdp/ms12_020_check',
+                'auxiliary/scanner/vnc/vnc_none_auth',
+                'auxiliary/scanner/misc/dahua_dvr_auth_bypass',
+                'auxiliary/scanner/mongodb/cve_2025_14847_mongobleed',
                 # NetExec
-                'smb/printnightmare'
+                'smb/printnightmare',
+                'smb/zerologon',
+                'smb/badsuccessor',
+                'smb/resetnightmare',
+                'smb/dump-computers',
+                'smb/dc_zerologon',
+                'smb/dc_badsuccessor',
+                'smb/dc_resetnightmare',
+                'smb/dc_dump-computers',
+                'smb/smbghost'
             ],
             'High': [
                 # Nmap
                 'smtp-vuln-cve2010-4344', 'smtp-vuln-cve2011-1720', 'smtp-vuln-cve2011-1764',
                 'ftp-proftpd-backdoor', 'ftp-vsftpd-backdoor', 'ftp-vuln-cve2010-4221',
                 'smb-enum-shares', 'smb-ls', 'realvnc-auth-bypass',
+                'http-vuln-cve2010-2861', 'http-vuln-cve2017-1001000',
+                'http-coldfusion-subzero', 'http-litespeed-sourcecode-download',
+                'http-frontpage-login', 'http-awstatstotals-exec',
+                'http-barracuda-dir-traversal', 'http-axis2-dir-traversal',
+                'http-dlink-backdoor', 'http-huawei-hg5xx-vuln',
+                'http-vuln-cve2013-7091', 'http-vuln-cve2015-1427',
+                'http-vuln-cve2015-1635', 'http-vuln-cve2017-5638',
+                'http-vuln-cve2017-5689', 'http-vuln-cve2017-8917',
+                'http-vuln-cve2014-2129', 'http-vuln-wnr1000-creds',
+                'http-vuln-misfortune-cookie', 'netbus-auth-bypass',
+                'rsa-vuln-roca', 'samba-vuln-cve-2012-1182',
                 # MSF
                 'auxiliary/scanner/ftp/colorado_ftp_traversal',
+                'auxiliary/gather/crushftp_fileread_cve_2024_4040',
+                'auxiliary/gather/crushftp_authbypass_cve_2025_2825',
+                'auxiliary/scanner/http/springcloud_traversal',
+                'auxiliary/scanner/http/apache_nifi_login',
+                'auxiliary/scanner/http/jupyter_login',
+                'auxiliary/gather/splunk_raw_server_info',
                 'auxiliary/gather/java_rmi_registry',
                 'auxiliary/scanner/misc/java_jmx_server',
                 'auxiliary/scanner/misc/java_rmi_server',
@@ -59,28 +90,62 @@ class HTMLReporter:
                 'auxiliary/scanner/afp/afp_login',
                 'auxiliary/scanner/ipmi/ipmi_dumphashes',
                 'auxiliary/admin/vnc/realvnc_41_bypass',
-                'auxiliary/scanner/vnc/vnc_none_auth',
                 'auxiliary/scanner/vnc/vnc_login',
+                'auxiliary/scanner/vnc/ard_root_pw',
                 'auxiliary/gather/adobe_coldfusion_fileread_cve_2023_26360',
                 'auxiliary/gather/elasticsearch_enum',
                 # NetExec
                 'smb/remove-mic',
-                'smb/empty_users',
-                'smb/guest_users',
-                'smb/user_users',
-                'smb/null_users',
-                'auxiliary/scanner/msmq/cve_2023_21554_queuejumper'
+                'smb/enum_cve',
+                'smb/genrelaylist',
+                'smb/timeroast',
+                'smb/ms17-010',
+                'smb/nopac',
+                'smb/gpp_autologin',
+                'smb/gpp_password',
+                'smb/gpp_privileges',
+                'smb/dc_nopac',
+                'smb/dc_gpp_autologin',
+                'smb/dc_gpp_password',
+                'smb/dc_gpp_privileges',
+                # R2 additions: High-value outputs that previously fell to Info
+                'mysql-empty-password', 'ms-sql-dump-hashes', 'dns-zone-transfer',
+                'smb/aws-credentials', 'mssql/mssql_cbt',
+                'ldap/users',
+                'ldap/groups',
+                'ldap/computers',
+                'ldap/active_users',
+                'ldap/finddelegation',
+                'ldap/trustedfordelegation',
+                'ldap/passwordnotrequired',
+                'ldap/get-userPassword',
+                'ldap/get-unixUserPassword',
+                'ldap/laps',
+                'ldap/pre2k',
+                'ldap/kerberoasting',
+                'ldap/kerberoasting_log',
+                'ldap/asreproast',
+                'ldap/asreproast_log',
+                'mssql/mssql_priv',
+                'mssql/mssql_dumper',
+                'auxiliary/scanner/msmq/cve_2023_21554_queuejumper',
+                # valid-credential accepted by a service = cred-reuse evidence
+                'smb/login', 'ldap/login', 'mssql/login', 'ftp/login',
+                'rdp/login', 'ssh/login', 'winrm/login', 'wmi/login',
             ],
             'Medium': [
                 # Nmap
                 'sshv1', 'afp-path-vuln', 'http-git', 'http-iis-short-name-brute',
                 'http-iis-webdav-vuln', 'http-shellshock', 'http-avaya-ipoffice-users',
-                'http-dlink-backdoor', 'http-vmware-path-vuln', 'tls-ticketbleed',
-                'ssl-heartbleed', 'rmi-vuln-classloader', 'ftp-anon', 'snmp-brute',
-                'ipmi-cipher-zero',
+                'http-vmware-path-vuln', 'tls-ticketbleed', 'ssl-heartbleed', 'rmi-vuln-classloader', 'ftp-anon', 'snmp-brute',
+                'ipmi-cipher-zero', 'ssl-ccs-injection', 'ssl-poodle',
+                'ssl-known-key', 'smb2-vuln-uptime', 'http-config-backup',
+                'http-backup-finder', 'http-cors', 'nfs-showmount', 'nfs-ls',
+                'mongodb-databases', 'redis-info', 'http-enum',
                 # MSF
                 'auxiliary/admin/http/webnms_cred_disclosure',
                 'auxiliary/scanner/ftp/anonymous',
+                'auxiliary/scanner/ftp/ftp_anonymous',
                 'auxiliary/scanner/ssh/ssh_enum_git_keys',
                 'auxiliary/scanner/snmp/snmp_login',
                 'auxiliary/gather/windows_deployment_services_shares',
@@ -92,13 +157,31 @@ class HTMLReporter:
                 'smb/guest_shares',
                 'smb/user_shares',
                 'smb/null_shares',
-                'smb/smbghost'
+                'smb/anon_shares',
+                'smb/shares',
+                'smb/spooler',
+                'smb/webdav',
+                'smb/enum_av',
+                'smb/ridbrute',
+                'smb/loggedon_users',
+                'smb/coerce_plus',
+                'ldap/adcs',
+                'ldap/maq',
+                'ldap/user-desc',
+                'ldap/get-desc-users',
+                'mssql/enum_links',
+                # R2 additions
+                'smtp-open-relay', 'ipmi-brute',
+                'smb/passpol', 'smb/sessions',
+                'smb/ntlmv1'
             ],
             'Low': [
                 # Nmap
                 'http-default-accounts', 'http-slowloris-check', 'http-aspnet-debug',
                 'smb-enum-domains', 'smb-enum-groups', 'ftp-syst', 'dns-recursion',
-                # MSF
+                'http-methods', 'http-headers', 'http-title', 'http-cakephp-version',
+                'http-devframework', 'mongodb-info', 'snmp-info', 'mysql-info',
+                'ms-sql-info', 'ms-sql-ntlm-info',
                 # MSF
                 'auxiliary/scanner/portmap/portmap_amp',
                 'auxiliary/scanner/dcerpc/management',
@@ -113,7 +196,10 @@ class HTMLReporter:
                 'auxiliary/scanner/mysql/mysql_version',
                 'auxiliary/scanner/scada/modbusdetect',
                 'auxiliary/scanner/ntp/ntp_readvar',
-                'auxiliary/scanner/rsync/modules_list'
+                'auxiliary/scanner/rsync/modules_list',
+                'auxiliary/scanner/winrm/winrm_auth_methods',
+                # R2 additions
+                'smb-enum-users', 'mysql-databases', 'ldap/obsolete'
             ],
             'Info': [
                 'auxiliary/scanner/netbios/nbname',
@@ -122,20 +208,42 @@ class HTMLReporter:
                 'auxiliary/scanner/telnet/telnet_version',
                 'auxiliary/scanner/misc/sunrpc_portmapper',
                 'auxiliary/scanner/smb/smb_version',
-                'auxiliary/scanner/ftp/ftp_version'
+                'auxiliary/scanner/ftp/ftp_version',
+                'memcached-info',
+                'ssh-auth-methods', 'ssh-hostkey', 'ssh2-enum-algos',
+                'rdp-enum-encryption', 'rdp-ntlm-info', 'smb-os-discovery',
+                'smb-security-mode', 'smb2-security-mode', 'ipmi-version',
+                'snmp-sysdescr', 'snmp-interfaces', 'telnet-encryption',
+                'rtsp-methods', 'sip-methods', 'mqtt-subscribe', 'iscsi-info',
+                'rpcinfo', 'msrpc-enum', 'nfs-statfs', 'rsync-list-modules',
+                'upnp-info', 'dns-nsid', 'smtp-commands', 'pop3-capabilities',
+                'imap-capabilities', 'ssl-enum-ciphers', 'ssl-cert-intaddr',
+                'http-chrono', 'bjnp-info', 'modbus-discover'
             ]
         }
 
     def _get_severity(self, module_name, output=''):
+        # Candidates: exact name first, then nxc flow phase prefixes stripped
+        # (anon_/null_/guest_/user_); DC-specific names keep their 'dc_' prefix
+        candidates = [module_name]
+        if '/' in module_name:
+            proto, mod = module_name.split('/', 1)
+            for phase_prefix in ('anon_', 'null_', 'guest_', 'user_'):
+                if mod.startswith(phase_prefix):
+                    stripped = f"{proto}/{mod[len(phase_prefix):]}"
+                    if stripped not in candidates:
+                        candidates.append(stripped)
+                    break
         # Check explicit mappings
         for severity, modules in self.SEVERITY_MAP.items():
-            if module_name in modules:
-                return severity
-            # Check if module_name (with underscores) matches a mapped item (with slashes)
-            # This handles MSF modules where filename has underscores but map has slashes
-            for m in modules:
-                if m.replace('/', '_') == module_name:
+            for candidate in candidates:
+                if candidate in modules:
                     return severity
+                # Check if candidate (with underscores) matches a mapped item (with slashes)
+                # This handles MSF modules where filename has underscores but map has slashes
+                for m in modules:
+                    if m.replace('/', '_') == candidate:
+                        return severity
         
         # Special case for vnc-info
         if module_name == 'vnc-info':
@@ -286,7 +394,24 @@ class HTMLReporter:
             filename = os.path.basename(txt_file)
             # Try to extract info from filename: msf_results_<port>_<module>.txt
             parts = filename.replace('msf_results_', '').replace('.txt', '').split('_', 1)
-            port = parts[0] if len(parts) > 0 else 'unknown'
+            port = 'unknown'
+            proto_hint = None
+            if parts and parts[0].isdigit():
+                rest = parts[1] if len(parts) > 1 else ''
+                # runner embeds the module protocol after the port; legacy files omit it
+                if rest.startswith(('tcp_', 'udp_')):
+                    proto_hint = rest[:3]
+                    rest = rest[4:]
+                if proto_hint == 'udp':
+                    port = f"{parts[0]}/udp"
+                elif proto_hint == 'tcp':
+                    port = f"{parts[0]}/tcp"
+                elif f"{parts[0]}/udp" in self.data['ports'] and f"{parts[0]}/tcp" not in self.data['ports']:
+                    # legacy filename without proto: fall back to nmap inventory
+                    port = f"{parts[0]}/udp"
+                else:
+                    port = f"{parts[0]}/tcp"
+                parts = [parts[0], rest] if rest else [parts[0]]
             module = parts[1] if len(parts) > 1 else 'unknown'
             
             with open(txt_file, 'r', errors='ignore') as f:
@@ -360,16 +485,21 @@ class HTMLReporter:
         try:
             filename = os.path.basename(txt_file)
             # Filename format: nxc_<protocol>_<module>.txt
-            parts = filename.replace('nxc_', '').replace('.txt', '').split('_', 1)
+            parts = filename.replace('nxc_', '', 1).replace('.txt', '').split('_', 1)
             protocol = parts[0]
-            module = parts[1] if len(parts) > 1 else 'general'
+            rest = parts[1] if len(parts) > 1 else 'general'
+            # DC-specific logs (nxc_smb_dc_zerologon.txt) -> protocol=smb, module=dc_zerologon
+            if protocol == 'smb' and rest.startswith('dc_'):
+                module = rest
+            else:
+                module = rest
             
             with open(txt_file, 'r', errors='ignore') as f:
                 content = f.read()
                 
             full_output = textwrap.dedent(content.expandtabs()).strip()
             lines = full_output.splitlines()
-            
+
             if not lines:
                 return
 
@@ -388,28 +518,54 @@ class HTMLReporter:
             
             # Group lines by Host
             host_lines = {} # IP -> [lines]
+            in_traceback = False
 
             for line in lines:
                 # Skip empty lines
                 if not line.strip():
                     continue
 
-                # 2. Filter informational lines
-                # "if protocol ... and smb.py ... and [*] ... skip"
-                if protocol.lower() in line.lower() and '.py' in line and '[*]' in line:
+                # 1b. Drop nxc invocation headers from re-runs (--log appends): the
+                # "[date time]> nxc smb ... -u admin -p Secret" command line repeats
+                # mid-file after --force/crash-resume and leaks credentials otherwise
+                if re.match(r'^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]>', line):
                     continue
 
-                # 3. Filter failed attempts and errors
-                if '[-]' in line or 'ERROR' in line:
+                # 1b-c. Skip multi-line tracebacks that follow a connection ERROR:
+                # nxc logs exception bodies without its line prefix; treating them
+                # as findings produced false positives (e.g. failed anon LDAP
+                # exported as Medium adcs/get-desc-users findings). A traceback
+                # block ends at the next nxc timestamp-prefixed line.
+                if 'Traceback (most recent call last)' in line:
+                    in_traceback = True
                     continue
-
-                # 4. Filter specific SMB success with provided username or null user
-                # "if protocol smb ... and smb.py ... and [+] ... and (\username: or \:) ... skip"
-                if protocol.lower() == 'smb' and '.py' in line and '[+]' in line:
-                    # Check for \username: pattern
-                    if target_username and f"\\{target_username}:" in line:
+                if in_traceback:
+                    if re.match(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \| ', line):
+                        in_traceback = False
+                    else:
                         continue
-                    # Check for null user pattern (\:)
+
+                # 2. Filter informational lines
+                # filename protocol lies for dc-ldap (nxc_smb_dc_*) and winrm-compsys
+                # (smb.py content) logs, so key on the nxc "module.py:NNN - " prefix
+                if '.py:' in line and '[*]' in line:
+                    continue
+
+                # 3. Filter failed attempts and errors ('- CRITICAL -' is nxc's
+                # logger level for protocol failures like "Protocol failed:
+                # Could not connect"; those lines carry no IP and became
+                # Unknown-Host evidence in the client export)
+                if '[-]' in line or 'ERROR' in line or '- CRITICAL -' in line:
+                    continue
+
+                # 4. Auth-success lines echo credentials (smb.py logs the cleartext
+                # password; fires for any proto/*.py content). Redact the scanned
+                # credential but KEEP the line: which host accepted a valid login
+                # is itself evidence (silently dropping it hid e.g. RDP cred reuse
+                # on 8 hosts). Null-session echoes stay dropped (noise).
+                if '.py:' in line and '[+]' in line:
+                    if target_username:
+                        line = re.sub(rf'(\\?{re.escape(target_username)}:)\S*', r'\1***', line)
                     if "\\:" in line:
                         continue
 
@@ -448,19 +604,21 @@ class HTMLReporter:
                 description = '\n'.join(h_lines)
                 
                 # Determine severity
+                # DC-specific names keep 'smb/dc_' prefix so severity map matches
                 severity = self._get_severity(f"{protocol}/{module}", description)
                 if severity is None:
                     severity = 'Info'
                 
                 # Register Host if new
-                if host != 'Unknown Host' and host not in self.data['hosts']:
+                if host not in self.data['hosts']:
                      self.data['hosts'][host] = {
                         'hostname': '',
                         'os': 'Unknown',
                         'ports': [],
                         'findings': []
                     }
-                     self.data['scan_info']['total_hosts'] += 1
+                     if host != 'Unknown Host':
+                         self.data['scan_info']['total_hosts'] += 1
 
                 finding = {
                     'source': 'NetExec',
@@ -568,7 +726,10 @@ class HTMLReporter:
         new_rank = severity_rank.get(finding['severity'], 5)
         
         if new_rank < current_rank:
+            was_counted = group['severity'] in ('High', 'Critical')
             group['severity'] = finding['severity']
+            if group['severity'] in ('High', 'Critical') and not was_counted:
+                self.data['scan_info']['total_vulns'] += 1
 
         # 3. Add the specific finding description to the group
         desc_entry = None
@@ -657,14 +818,15 @@ class HTMLReporter:
                         matched_at = str(entry.get('matched-at') or entry.get('host') or '')
                         host_ip, port_str = self._extract_nuclei_host_port(entry)
 
-                        if host_ip not in self.data['hosts']:
-                            self.data['hosts'][host_ip] = {
-                                'hostname': '',
-                                'os': 'Unknown',
-                                'ports': [],
-                                'findings': []
-                            }
-                            self.data['scan_info']['total_hosts'] += 1
+                        if host_ip != 'Unknown Host':
+                            if host_ip not in self.data['hosts']:
+                                self.data['hosts'][host_ip] = {
+                                    'hostname': '',
+                                    'os': 'Unknown',
+                                    'ports': [],
+                                    'findings': []
+                                }
+                                self.data['scan_info']['total_hosts'] += 1
 
                         if port_str != 'unknown':
                             if port_str not in self.data['ports']:
@@ -672,6 +834,20 @@ class HTMLReporter:
                                 self.data['scan_info']['total_ports'] += 1
                             if host_ip not in self.data['ports'][port_str]['hosts']:
                                 self.data['ports'][port_str]['hosts'].append(host_ip)
+                            # Nuclei results carry no inventory; register the port on the host too
+                            if host_ip != 'Unknown Host' and host_ip not in self.data['hosts']:
+                                self.data['hosts'][host_ip] = {
+                                    'hostname': '',
+                                    'os': 'Unknown',
+                                    'ports': [],
+                                    'findings': []
+                                }
+                                self.data['scan_info']['total_hosts'] += 1
+                            if host_ip != 'Unknown Host':
+                                host_ports = self.data['hosts'][host_ip]['ports']
+                                port_id = port_str.split('/')[0]
+                                if not any(p.get('id') == port_id and p.get('protocol') == 'tcp' for p in host_ports):
+                                    host_ports.append({'id': port_id, 'protocol': 'tcp', 'service': 'http'})
 
                         desc_parts = [f"Template: {template_id} ({name})"]
                         if matched_at:
@@ -714,13 +890,20 @@ class HTMLReporter:
             print(f"Output directory {self.output_dir} not found.")
             return
 
-        for filename in os.listdir(self.output_dir):
-            filepath = os.path.join(self.output_dir, filename)
+        # inventory first: msf/nxc/nuclei parsers consult self.data['ports'] (and
+        # hosts), so parse order must not depend on os.listdir's arbitrary order
+        for filename in sorted(os.listdir(self.output_dir)):
             if filename.endswith('.xml'):
-                self.parse_nmap_xml(filepath)
-            elif filename.startswith('msf_results_') and filename.endswith('.txt'):
+                self.parse_nmap_xml(os.path.join(self.output_dir, filename))
+
+        for filename in sorted(os.listdir(self.output_dir)):
+            filepath = os.path.join(self.output_dir, filename)
+            if filename.startswith('msf_results_') and filename.endswith('.txt'):
                 self.parse_msf_output(filepath)
             elif filename.startswith('nxc_') and filename.endswith('.txt'):
+                # Raw tool-output dumps (relay lists, hash files) are not scan logs
+                if filename.endswith(('_relay_list.txt', '_kerberoast.txt', '_asreproast.txt')):
+                    continue
                 self.parse_nxc_output(filepath)
             elif filename.startswith('nuclei_') and filename.endswith('.jsonl'):
                 self.parse_nuclei_jsonl(filepath)
