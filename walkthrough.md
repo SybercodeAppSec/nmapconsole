@@ -156,7 +156,7 @@ Exports findings in PwnDoc-NG `create_finding` JSON format for the SyberTürk re
 *   Upload each payload with `POST /api/audits/{audit_id}/findings`; acceptance oracle: `GET /api/audits/{audit_id}/generate` must return a docx containing the finding titles.
 
 ### 8. Generateconfig
-Writes `default.conf` from an existing `config.json` (default `--input config.json`), stripping firm-specific fields (`firm_name`, `subnet`, `exclude_ips`, `scan_type`) and keeping credentials, port lists and module selections. A later `init` prefers this `default.conf` over the module DB, so the generateconfig → init round-trip preserves selections across firms.
+Writes `default.conf` from an existing `config.json` (default `--input config.json`), stripping firm-specific fields (`firm_name`, `subnet`, `exclude_ips`, `scan_type`) **and credentials** (`username`, `password`, `domain` — never copied into the reusable template), while keeping port lists and module selections. A later `init` prefers this `default.conf` over the module DB, so the generateconfig → init round-trip preserves selections across firms.
 
 ```bash
 ./vuln_scanner.py generateconfig

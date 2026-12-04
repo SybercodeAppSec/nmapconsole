@@ -108,6 +108,9 @@ class HTMLReporter:
                 'smb/dc_gpp_autologin',
                 'smb/dc_gpp_password',
                 'smb/dc_gpp_privileges',
+                # R2 additions: High-value outputs that previously fell to Info
+                'mysql-empty-password', 'ms-sql-dump-hashes', 'dns-zone-transfer',
+                'smb/aws-credentials', 'mssql/mssql_cbt',
                 'ldap/users',
                 'ldap/groups',
                 'ldap/computers',
@@ -164,6 +167,9 @@ class HTMLReporter:
                 'ldap/user-desc',
                 'ldap/get-desc-users',
                 'mssql/enum_links',
+                # R2 additions
+                'smtp-open-relay', 'ipmi-brute',
+                'smb/passpol', 'smb/sessions',
                 'smb/ntlmv1'
             ],
             'Low': [
@@ -188,7 +194,9 @@ class HTMLReporter:
                 'auxiliary/scanner/scada/modbusdetect',
                 'auxiliary/scanner/ntp/ntp_readvar',
                 'auxiliary/scanner/rsync/modules_list',
-                'auxiliary/scanner/winrm/winrm_auth_methods'
+                'auxiliary/scanner/winrm/winrm_auth_methods',
+                # R2 additions
+                'smb-enum-users', 'mysql-databases', 'ldap/obsolete'
             ],
             'Info': [
                 'auxiliary/scanner/netbios/nbname',
@@ -788,14 +796,15 @@ class HTMLReporter:
                         matched_at = str(entry.get('matched-at') or entry.get('host') or '')
                         host_ip, port_str = self._extract_nuclei_host_port(entry)
 
-                        if host_ip not in self.data['hosts']:
-                            self.data['hosts'][host_ip] = {
-                                'hostname': '',
-                                'os': 'Unknown',
-                                'ports': [],
-                                'findings': []
-                            }
-                            self.data['scan_info']['total_hosts'] += 1
+                        if host_ip != 'Unknown Host':
+                            if host_ip not in self.data['hosts']:
+                                self.data['hosts'][host_ip] = {
+                                    'hostname': '',
+                                    'os': 'Unknown',
+                                    'ports': [],
+                                    'findings': []
+                                }
+                                self.data['scan_info']['total_hosts'] += 1
 
                         if port_str != 'unknown':
                             if port_str not in self.data['ports']:
@@ -803,6 +812,20 @@ class HTMLReporter:
                                 self.data['scan_info']['total_ports'] += 1
                             if host_ip not in self.data['ports'][port_str]['hosts']:
                                 self.data['ports'][port_str]['hosts'].append(host_ip)
+                            # Nuclei results carry no inventory; register the port on the host too
+                            if host_ip != 'Unknown Host' and host_ip not in self.data['hosts']:
+                                self.data['hosts'][host_ip] = {
+                                    'hostname': '',
+                                    'os': 'Unknown',
+                                    'ports': [],
+                                    'findings': []
+                                }
+                                self.data['scan_info']['total_hosts'] += 1
+                            if host_ip != 'Unknown Host':
+                                host_ports = self.data['hosts'][host_ip]['ports']
+                                port_id = port_str.split('/')[0]
+                                if not any(p.get('id') == port_id and p.get('protocol') == 'tcp' for p in host_ports):
+                                    host_ports.append({'id': port_id, 'protocol': 'tcp', 'service': 'http'})
 
                         desc_parts = [f"Template: {template_id} ({name})"]
                         if matched_at:

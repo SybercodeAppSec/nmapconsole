@@ -19,7 +19,7 @@ class NmapRunner:
         self.checkpoint_file = checkpoint_file
         self.config = self._load_json(config_file)
         self.inventory = self._load_json(inventory_file)
-        self.timeout = self.config.get('nmap_timeout', 0)
+        self.timeout = self.config.get('nmap_timeout', 0) or 0
         self.checkpoint = self._load_checkpoint()
 
     def _load_json(self, path):
@@ -204,7 +204,7 @@ class NmapRunner:
                             stderr=subprocess.STDOUT
                         )
                         proc.wait(timeout=hard_timeout)
-                        if proc.returncode == 124 and self.timeout > 0:
+                        if proc.returncode in (124, 137, -9) and self.timeout > 0:
                             print(f"NSE scan for port {port} hit timeout ({self.timeout}s), marked done to avoid re-run.")
                             if scan_id not in self.checkpoint['completed_scans']:
                                 self.checkpoint['completed_scans'].append(scan_id)

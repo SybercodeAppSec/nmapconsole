@@ -86,10 +86,12 @@ class ConfigManager:
             config['firm_name'] = firm_name
             config['subnet'] = subnet_list
             config['scan_type'] = scan_type
-            # honor the operator's engine choice from default.conf (generateconfig
-            # preserves it); CLI default only applies when default.conf has none
-            if 'scan_engine' not in config:
+            # explicit CLI --engine wins, then default.conf's engine (generateconfig
+            # preserves it), then the built-in default
+            if scan_engine:
                 config['scan_engine'] = scan_engine
+            elif 'scan_engine' not in config:
+                config['scan_engine'] = 'msfconsole,nmap'
             config['exclude_ips'] = exclude_ips
             
             # Ensure required fields exist

@@ -11,6 +11,7 @@ import os
 import re
 
 from .reporter import HTMLReporter
+from .runner import fix_permissions
 
 CVE_PATTERN = re.compile(r'\bCVE-\d{4}-\d{4,7}\b', re.IGNORECASE)
 
@@ -121,6 +122,9 @@ DEFAULT_CUSTOM_FIELD_DEFS = [{'_id': '650c794e4bfed19916232cd6',
 
 def severity_to_priority(severity, cvss_score=None):
     priority = SEVERITY_PRIORITY.get(severity)
+    if priority is None and severity:
+        # case/whitespace-tolerant fallback for raw scanner severities
+        priority = SEVERITY_PRIORITY.get(str(severity).strip().title())
     if priority is not None:
         return priority
     if cvss_score is not None:
@@ -128,6 +132,8 @@ def severity_to_priority(severity, cvss_score=None):
             score = float(cvss_score)
         except (TypeError, ValueError):
             return 2
+        if score >= 9.0:
+            return 4
         if score >= 7.0:
             return 3
         if score >= 4.0:
@@ -265,8 +271,11 @@ def export_pwndoc_findings(firm_dir, output_file=None, settings=None):
 
     if output_file is None:
         output_file = os.path.join(firm_dir, 'pwndoc_findings.json')
-    with open(output_file, 'w') as f:
+    tmp_file = output_file + '.tmp'
+    with open(tmp_file, 'w') as f:
         json.dump(payloads, f, indent=2, ensure_ascii=False)
+    os.replace(tmp_file, output_file)
+    fix_permissions(output_file)
 
     print(f"PwnDoc findings exported: {output_file} ({len(payloads)} findings)")
     return output_file

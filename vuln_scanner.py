@@ -94,7 +94,7 @@ def main():
     init_parser.add_argument('--firm', required=True, help='Firm name')
     init_parser.add_argument('--subnet', required=True, help='Target subnet (CIDR)')
     init_parser.add_argument('--type', default='tcp,udp', help='Scan type (tcp, udp, tcp,udp, all)')
-    init_parser.add_argument('--engine', default='msfconsole,nmap', help='Scan engine (msfconsole, nmap, nxc, nuclei, or comma-separated)')
+    init_parser.add_argument('--engine', default=None, help='Scan engine (msfconsole, nmap, nxc, nuclei, or comma-separated); overrides default.conf')
     init_parser.add_argument('--modules-db', default='modules.json', help='Path to modules database')
     init_parser.add_argument('--output', default='config.json', help='Output configuration file')
 
@@ -133,7 +133,7 @@ def main():
     scan_parser.add_argument('--config', default='config.json', help='Configuration file')
     scan_parser.add_argument('--inventory', default='inventory.json', help='Inventory file')
     scan_parser.add_argument('--checkpoint', default='checkpoint.json', help='Checkpoint file')
-    scan_parser.add_argument('--timeout', type=int, default=None, help='Timeout per module in seconds (overrides config)')
+    scan_parser.add_argument('--timeout', type=int, default=None, help='Timeout per MSF module in seconds (MSF engine only; other engines use their *_timeout config keys)')
     scan_parser.add_argument('--dry-run', action='store_true', help='Print command without running')
     scan_parser.add_argument('--force', action='store_true', help='Force run even if already completed')
 
@@ -202,6 +202,11 @@ def main():
             del config['exclude_ips']
         if 'scan_type' in config:
             del config['scan_type']
+        # never carry credentials into the reusable template (default.conf is
+        # commonly committed; blank here so client creds can't leak into git)
+        for cred_key in ('username', 'password', 'domain'):
+            if cred_key in config:
+                del config[cred_key]
 
         with open(args.output, 'w') as f:
             json.dump(config, f, indent=4)

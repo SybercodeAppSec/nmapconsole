@@ -210,7 +210,10 @@ class NxcRunner:
             proc.wait(timeout=timeout_val)
             if os.path.exists(log_file):
                 fix_permissions(log_file)
-            self._mark_completed(scan_id)
+            if proc.returncode == 0:
+                self._mark_completed(scan_id)
+            else:
+                print(f"Command exited with code {proc.returncode}; not marking checkpoint complete: {scan_id}")
         except subprocess.TimeoutExpired:
             print(f"\n[!] Command timed out ({self.timeout}s), killing process group: {scan_id}")
             self._kill_process_group(proc)

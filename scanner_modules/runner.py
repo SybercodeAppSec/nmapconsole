@@ -41,7 +41,7 @@ class ScanRunner:
         self.checkpoint_file = checkpoint_file
         self.config = self._load_json(config_file)
         self.inventory = self._load_json(inventory_file)
-        self.timeout = self.config.get('msf_timeout', 0)
+        self.timeout = self.config.get('msf_timeout', 0) or 0
         self.checkpoint = self._load_checkpoint()
         # module path -> target protocol, from modules.json (may not exist; optional)
         mdb_path = self.config.get('modules_db', 'modules.json')
@@ -241,7 +241,7 @@ class ScanRunner:
                             stderr=subprocess.STDOUT
                         )
                         proc.wait(timeout=hard_timeout)
-                        if proc.returncode == 124 and self.timeout > 0:
+                        if proc.returncode in (124, 137, -9) and self.timeout > 0:
                             # system timeout fired (module was killed by timeout)
                             print(f"Module {scan_id} hit timeout ({self.timeout}s), marked done to avoid re-run.")
                             if scan_id not in self.checkpoint['completed_scans']:

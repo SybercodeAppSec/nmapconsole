@@ -44,6 +44,9 @@ class ConfigServer:
                     self.send_error(403)
                     return
                 if self.path == '/' or self.path == '/index.html':
+                    if not os.path.exists(html_file_path):
+                        self.send_error(404)
+                        return
                     self.send_response(200)
                     self.send_header('Content-type', 'text/html')
                     self.end_headers()
@@ -96,9 +99,19 @@ class ConfigServer:
                     self.send_error(403)
                     return
                 if self.path == '/config':
-                    content_length = int(self.headers['Content-Length'])
-                    post_data = self.rfile.read(content_length)
-                    data = json.loads(post_data)
+                    try:
+                        content_length = int(self.headers.get('Content-Length', 0))
+                        if content_length <= 0:
+                            raise ValueError('missing body')
+                        data = json.loads(self.rfile.read(content_length))
+                        if not isinstance(data, dict):
+                            raise ValueError('non-object JSON')
+                    except (ValueError, TypeError):
+                        self.send_response(400)
+                        self.send_header('Content-type', 'application/json')
+                        self.end_headers()
+                        self.wfile.write(b'{"status": "error", "message": "invalid request body"}')
+                        return
 
                     # data: { port: "80", module: "path/to/mod", selected: true/false }
                     if not self._known_module(data.get('module'), data.get('port')):
