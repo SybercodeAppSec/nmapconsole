@@ -519,6 +519,7 @@ class HTMLReporter:
             # Group lines by Host
             host_lines = {} # IP -> [lines]
             in_traceback = False
+            substantive = 0  # module-result lines (see accounting at append)
 
             for line in lines:
                 # Skip empty lines
@@ -563,11 +564,19 @@ class HTMLReporter:
                 # credential but KEEP the line: which host accepted a valid login
                 # is itself evidence (silently dropping it hid e.g. RDP cred reuse
                 # on 8 hosts). Null-session echoes stay dropped (noise).
+                is_cred_echo = False
                 if '.py:' in line and '[+]' in line:
                     if target_username:
                         line = re.sub(rf'(\\?{re.escape(target_username)}:)\S*', r'\1***', line)
                     if "\\:" in line:
                         continue
+                    # Credential-echo shape "<user>:***": evidence, not a module
+                    # result. Enum/dump modules (--asreproast/--kerberoast write
+                    # results to a separate file) log it with "No entries found!"
+                    # when nothing was found — that must not create a finding.
+                    is_cred_echo = ':***' in line
+
+                is_negative = 'No entries found!' in line
 
                 # 5. Filter other noise
                 if 'Found NOTHING!' in line or '-Username-' in line or 'Starting' in line:
@@ -594,8 +603,23 @@ class HTMLReporter:
                     host_lines[current_host] = []
                 
                 host_lines[current_host].append(line)
+                # Module-result accounting: a credential echo is only a result
+                # for dedicated login modules; negatives never count. Files
+                # with zero module results (e.g. --asreproast/--kerberoast logs
+                # whose hashes went to the separate output file, or "No entries
+                # found!") produce NO finding — the High asreproast_log finding
+                # on empty runs was a false positive.
+                if is_negative:
+                    pass
+                elif is_cred_echo and module != 'login':
+                    pass
+                else:
+                    substantive += 1
 
             # 3. Create findings (Grouped)
+            if substantive == 0:
+                # Log carried only banners/echoes/negatives: nothing found.
+                return
             for host, h_lines in host_lines.items():
                 if not h_lines:
                     continue
