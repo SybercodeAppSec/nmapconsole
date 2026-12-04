@@ -79,6 +79,10 @@ def validate_config(config):
 
 def main():
     configure_terminal()
+    # unbuffered stage logs: redirected runs (nohup >> log) otherwise sit on an
+    # 8KB block buffer and look hung/empty mid-run
+    if hasattr(sys.stdout, 'reconfigure'):
+        sys.stdout.reconfigure(line_buffering=True)
     parser = argparse.ArgumentParser(description="Network Vulnerability Scanner")
     subparsers = parser.add_subparsers(dest='command', help='Command to run')
 
