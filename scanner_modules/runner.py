@@ -235,6 +235,7 @@ class ScanRunner:
                             signal.signal(signal.SIGHUP, _on_term)
                         proc = subprocess.Popen(
                             cmd,
+                            stdin=subprocess.DEVNULL,
                             start_new_session=True,
                             stdout=subprocess.DEVNULL,
                             stderr=subprocess.STDOUT

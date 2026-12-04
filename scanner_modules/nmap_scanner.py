@@ -135,7 +135,8 @@ class NmapRunner:
                 
                 cmd = []
                 if self.timeout > 0:
-                    cmd.extend(["timeout", str(self.timeout)])
+                    # --kill-after ensures hung NSE children are SIGKILLed too (timeout exits 124 either way)
+                    cmd.extend(["timeout", "--kill-after=10", str(self.timeout)])
                 
                 cmd.append("nmap")
                 
@@ -197,6 +198,7 @@ class NmapRunner:
                             signal.signal(signal.SIGHUP, _on_sigquit)
                         proc = subprocess.Popen(
                             cmd,
+                            stdin=subprocess.DEVNULL,
                             start_new_session=True,
                             stdout=subprocess.DEVNULL,
                             stderr=subprocess.STDOUT

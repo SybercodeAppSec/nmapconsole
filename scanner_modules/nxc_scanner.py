@@ -276,8 +276,10 @@ class NxcRunner:
         if smb_targets:
             self.scan_smb(smb_targets, inventory, dry_run, force)
 
-        # LDAP (389/636)
-        ldap_targets = self.get_targets_for_port(389) + self.get_targets_for_port(636)
+        # LDAP (389/636) — hosts often expose both; dedup to avoid duplicate targets per command
+        ldap_targets = list(dict.fromkeys(
+            self.get_targets_for_port(389) + self.get_targets_for_port(636)
+        ))
         if ldap_targets:
             self.scan_ldap(ldap_targets, dry_run, force)
 
