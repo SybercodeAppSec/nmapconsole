@@ -210,6 +210,8 @@ class ConfigServer:
                 return True
 
         print(f"Serving {self.html_file} at http://127.0.0.1:{self.port}")
+        # allow quick serve restarts while old sockets sit in TIME_WAIT
+        socketserver.TCPServer.allow_reuse_address = True
         with socketserver.TCPServer(("127.0.0.1", self.port), Handler) as httpd:
             try:
                 httpd.serve_forever()
