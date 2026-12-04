@@ -527,8 +527,8 @@ class HTMLReporter:
             
             # Group lines by Host
             host_lines = {} # IP -> [lines]
+            host_substantive = {}  # per-host module-result count (see accounting at append)
             in_traceback = False
-            substantive = 0  # module-result lines (see accounting at append)
 
             for line in lines:
                 # Skip empty lines
@@ -587,7 +587,11 @@ class HTMLReporter:
 
                 is_negative = ('No entries found!' in line
                                or 'Attack failed' in line
-                               or 'probably patched' in line)
+                               or 'probably patched' in line
+                               # nopac diagnostics print on every DC; the
+                               # vulnerable case emits its own [+] line
+                               or 'TGT with PAC size' in line
+                               or 'TGT without PAC size' in line)
 
                 # 5. Filter other noise
                 if 'Found NOTHING!' in line or '-Username-' in line or 'Starting' in line:
@@ -614,25 +618,26 @@ class HTMLReporter:
                     host_lines[current_host] = []
                 
                 host_lines[current_host].append(line)
-                # Module-result accounting: a credential echo is only a result
-                # for dedicated login modules; negatives never count. Files
-                # with zero module results (e.g. --asreproast/--kerberoast logs
-                # whose hashes went to the separate output file, or "No entries
-                # found!") produce NO finding — the High asreproast_log finding
-                # on empty runs was a false positive.
+                # Module-result accounting, PER HOST: a credential echo is only
+                # a result for dedicated login modules; negatives never count.
+                # A host with zero module results gets no finding even inside a
+                # file that has real results elsewhere (echo-only host entries
+                # in loggedon_users were exported as junk findings).
                 if is_negative:
                     pass
                 elif is_cred_echo and module != 'login':
                     pass
                 else:
-                    substantive += 1
+                    host_substantive[current_host] = host_substantive.get(current_host, 0) + 1
 
             # 3. Create findings (Grouped)
-            if substantive == 0:
+            if not any(host_substantive.values()):
                 # Log carried only banners/echoes/negatives: nothing found.
                 return
             for host, h_lines in host_lines.items():
                 if not h_lines:
+                    continue
+                if host_substantive.get(host, 0) == 0:
                     continue
                 
                 # Join lines
