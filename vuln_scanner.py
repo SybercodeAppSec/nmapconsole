@@ -229,22 +229,22 @@ def main():
         engines = [e.strip() for e in engines]
         
         if 'msfconsole' in engines or 'msf' in engines:
-            print("Starting MSF Scan Engine...")
+            print("Starting MSF Scan Engine...", flush=True)
             runner = ScanRunner(args.config, args.inventory, args.checkpoint)
             runner.run_scan(args.dry_run, args.timeout, args.force)
         
         if 'nmap' in engines:
-            print("Starting Nmap NSE Scan Engine...")
+            print("Starting Nmap NSE Scan Engine...", flush=True)
             nmap_runner = NmapRunner(args.config, args.inventory, args.checkpoint)
             nmap_runner.run_scan(args.dry_run, args.force)
 
         if 'nxc' in engines or 'netexec' in engines:
-            print("Starting NetExec (nxc) Scan Engine...")
+            print("Starting NetExec (nxc) Scan Engine...", flush=True)
             nxc_runner = NxcRunner(args.config, args.inventory, args.checkpoint)
             nxc_runner.run_scan(args.dry_run, args.force)
 
         if 'nuclei' in engines:
-            print("Starting Nuclei Scan Engine...")
+            print("Starting Nuclei Scan Engine...", flush=True)
             nuclei_runner = NucleiRunner(args.config, args.inventory, args.checkpoint)
             nuclei_runner.run_scan(args.dry_run, args.force)
 

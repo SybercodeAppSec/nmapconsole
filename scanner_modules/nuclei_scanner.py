@@ -11,6 +11,18 @@ DEFAULT_HTTP_PORTS = [80, 8000, 8008, 8080, 8081, 8088, 8888, 3000, 5000, 7001, 
 DEFAULT_HTTPS_PORTS = [443, 4443, 8443, 9443, 10443]
 DEFAULT_SEVERITIES = ["critical", "high", "medium"]
 
+# Default template selection: the 7 useful http template dirs. Deliberately
+# excludes fuzzing/dast (noise generators, out of scope for report-driven
+# engagements) by construction: only these dirs are ever passed via -t.
+# An explicit config['nuclei_templates'] replaces this list entirely.
+DEFAULT_TEMPLATE_BASE = '/root/nuclei-templates/http'
+DEFAULT_TEMPLATE_DIRS = ['cves', 'default-logins', 'exposed-panels', 'misconfigurations',
+                         'vulnerabilities', 'exposures', 'iot']
+
+# Targets per nuclei invocation: one checkpoint entry per batch, so a long run
+# is resumable and progress is visible per batch.
+NUCLEI_BATCH_SIZE = 100
+
 
 class NucleiRunner:
     """Runs Nuclei templates against discovered HTTP/HTTPS targets from inventory.json."""
@@ -107,6 +119,15 @@ class NucleiRunner:
             return value.strip()
         return ""
 
+    def _template_args(self):
+        """Resolve -t args: explicit config wins, else the 7 default http dirs."""
+        raw = self.config.get('nuclei_templates')
+        if isinstance(raw, list) and any(str(t).strip() for t in raw):
+            return [str(t).strip() for t in raw if str(t).strip()]
+        if isinstance(raw, str) and raw.strip():
+            return [raw.strip()]
+        return [f"{DEFAULT_TEMPLATE_BASE}/{d}" for d in DEFAULT_TEMPLATE_DIRS]
+
     def _build_command(self, target_file, output_file):
         cmd = ["nuclei", "-l", target_file, "-jsonl", "-o", output_file, "-nc", "-silent"]
 
@@ -115,13 +136,9 @@ class NucleiRunner:
         if severities:
             cmd.extend(["-severity", severities])
 
-        templates = self.config.get('nuclei_templates')
-        if isinstance(templates, list):
-            for t in templates:
-                if str(t).strip():
-                    cmd.extend(["-t", str(t).strip()])
-        elif isinstance(templates, str) and templates.strip():
-            cmd.extend(["-t", templates.strip()])
+        templates = self._template_args()
+        for t in templates:
+            cmd.extend(["-t", t])
 
         tags = self._format_list_opt(self.config.get('nuclei_tags', ''))
         if tags:
@@ -173,6 +190,37 @@ class NucleiRunner:
             self.checkpoint['completed_scans'].append(scan_id)
         self._save_checkpoint()
 
+    def _count_batch_findings(self, output_dir, upto):
+        n = 0
+        for j in range(1, upto + 1):
+            f = os.path.join(output_dir, f"nuclei_results_b{j}.jsonl")
+            if os.path.exists(f):
+                with open(f, 'r', errors='ignore') as fh:
+                    n += sum(1 for line in fh if line.strip())
+        return n
+
+    def _fatal_stderr_line(self, stderr_output):
+        for line in (stderr_output or '').splitlines():
+            if 'FTL' in line or 'no templates' in line.lower():
+                return line.strip()[:200]
+        return ''
+
+    def _warn_empty_output(self, scan_id, output_file, stderr_output):
+        # rc said OK (or timed out) but nothing was written: a fatal like
+        # "no templates provided" must be loud in the run log instead of
+        # silently marked completed. A "<scan_id>:warn" note lands in the
+        # checkpoint so the run is auditable afterwards.
+        if os.path.exists(output_file) and os.path.getsize(output_file) > 0:
+            return
+        fatal = self._fatal_stderr_line(stderr_output) or 'no stderr fatal line captured'
+        print(f"[!] WARNING: {scan_id} produced no output file. "
+              f"Likely fatal condition: {fatal}", flush=True)
+        warn_id = f"{scan_id}:warn"
+        completed = self.checkpoint.setdefault('completed_scans', [])
+        if warn_id not in completed:
+            completed.append(warn_id)
+            self._save_checkpoint()
+
     def run_scan(self, dry_run=False, force=False):
         if not self.inventory:
             print("Inventory is empty or not found. Skipping Nuclei scan.")
@@ -183,9 +231,10 @@ class NucleiRunner:
             print("No HTTP/HTTPS targets found in inventory for Nuclei scan.")
             return
 
-        scan_id = "nuclei:web"
-        if scan_id in self.checkpoint.get('completed_scans', []) and not force:
-            print(f"Skipping already completed Nuclei scan: {scan_id}")
+        completed = self.checkpoint.get('completed_scans', [])
+        if 'nuclei:web' in completed and not force:
+            # legacy single-invocation entry covers every target already
+            print("Skipping already completed Nuclei scan: nuclei:web (legacy single-run entry)")
             return
 
         if not dry_run and not shutil.which("nuclei"):
@@ -196,100 +245,114 @@ class NucleiRunner:
         firm_name = self.config.get('firm_name', 'default')
         output_dir = os.path.join(base_output_dir, firm_name)
 
-        if not dry_run:
-            if not os.path.exists(base_output_dir):
-                os.makedirs(base_output_dir)
-                fix_permissions(base_output_dir)
-            if not os.path.exists(output_dir):
+        batches = [targets[i:i + NUCLEI_BATCH_SIZE]
+                   for i in range(0, len(targets), NUCLEI_BATCH_SIZE)]
+        print(f"Running Nuclei against {len(targets)} target URLs in "
+              f"{len(batches)} batch(es) of <= {NUCLEI_BATCH_SIZE}...", flush=True)
+
+        for i, batch in enumerate(batches, 1):
+            scan_id = f"nuclei:web:batch{i}"
+            if scan_id in completed and not force:
+                print(f"Skipping already completed Nuclei scan: {scan_id}", flush=True)
+                continue
+
+            if not dry_run and not os.path.exists(output_dir):
                 os.makedirs(output_dir)
                 fix_permissions(output_dir)
 
-        target_file = os.path.join(output_dir, "targets_nuclei.txt")
-        output_file = os.path.join(output_dir, "nuclei_results.jsonl")
+            target_file = os.path.join(output_dir, f"targets_nuclei_b{i}.txt")
+            output_file = os.path.join(output_dir, f"nuclei_results_b{i}.jsonl")
 
-        if not dry_run:
-            if force and os.path.exists(output_file):
-                os.remove(output_file)
-            with open(target_file, 'w') as f:
-                for url in targets:
-                    f.write(f"{url}\n")
-            fix_permissions(target_file)
+            if not dry_run:
+                if force and os.path.exists(output_file):
+                    os.remove(output_file)
+                with open(target_file, 'w') as f:
+                    for url in batch:
+                        f.write(f"{url}\n")
+                fix_permissions(target_file)
 
-        cmd = self._build_command(target_file, output_file)
-        print(f"Running Nuclei against {len(targets)} target URLs...")
+            cmd = self._build_command(target_file, output_file)
+            print(f"Running Nuclei batch {i}/{len(batches)} ({len(batch)} targets)...", flush=True)
 
-        if dry_run:
-            print(f"Command: {' '.join(shlex.quote(c) for c in cmd)}")
-            return
+            if dry_run:
+                print(f"Command: {' '.join(shlex.quote(c) for c in cmd)}")
+                continue
 
-        timeout_val = self.timeout if self.timeout and self.timeout > 0 else None
-        proc = None
-        has_sigquit = hasattr(signal, 'SIGQUIT')
-        prev_sigquit = signal.getsignal(signal.SIGQUIT) if has_sigquit else None
+            timeout_val = self.timeout if self.timeout and self.timeout > 0 else None
+            proc = None
+            has_sigquit = hasattr(signal, 'SIGQUIT')
+            prev_sigquit = signal.getsignal(signal.SIGQUIT) if has_sigquit else None
 
-        def _on_sigquit(signum, frame):
-            self._kill_process_group(proc)
-            raise SystemExit(128 + signum)
+            def _on_sigquit(signum, frame):
+                self._kill_process_group(proc)
+                raise SystemExit(128 + signum)
 
-        try:
-            if has_sigquit:
-                signal.signal(signal.SIGQUIT, _on_sigquit)
-            # detached children orphan on TERM/HUP and keep writing the same
-            # -o output files; kill the group on any fatal signal
-            prev_term = signal.getsignal(signal.SIGTERM)
-            prev_hup = signal.getsignal(signal.SIGHUP) if hasattr(signal, 'SIGHUP') else None
-            signal.signal(signal.SIGTERM, _on_sigquit)
-            if hasattr(signal, 'SIGHUP'):
-                signal.signal(signal.SIGHUP, _on_sigquit)
+            try:
+                if has_sigquit:
+                    signal.signal(signal.SIGQUIT, _on_sigquit)
+                # detached children orphan on TERM/HUP and keep writing the same
+                # -o output files; kill the group on any fatal signal
+                prev_term = signal.getsignal(signal.SIGTERM)
+                prev_hup = signal.getsignal(signal.SIGHUP) if hasattr(signal, 'SIGHUP') else None
+                signal.signal(signal.SIGTERM, _on_sigquit)
+                if hasattr(signal, 'SIGHUP'):
+                    signal.signal(signal.SIGHUP, _on_sigquit)
 
-            proc = subprocess.Popen(
-                cmd,
-                start_new_session=True,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-                text=True,
-                errors='replace'
-            )
-            _, stderr_output = proc.communicate(timeout=timeout_val)
+                proc = subprocess.Popen(
+                    cmd,
+                    start_new_session=True,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    errors='replace'
+                )
+                _, stderr_output = proc.communicate(timeout=timeout_val)
 
-            if os.path.exists(output_file):
-                fix_permissions(output_file)
+                if os.path.exists(output_file):
+                    fix_permissions(output_file)
 
-            if proc.returncode == 0:
+                if proc.returncode == 0:
+                    self._warn_empty_output(scan_id, output_file, stderr_output)
+                    self._mark_completed(scan_id)
+                elif proc.returncode in (124, 137, -9):
+                    print(f"Nuclei batch {i} hit timeout ({self.timeout}s), "
+                          f"killing process group and marking complete...", flush=True)
+                    self._kill_process_group(proc)
+                    self._warn_empty_output(scan_id, output_file, stderr_output)
+                    self._mark_completed(scan_id)
+                else:
+                    print(f"Nuclei batch {i} failed with exit code {proc.returncode}; "
+                          f"not marking checkpoint complete.", flush=True)
+                    if stderr_output:
+                        tail = "\n".join(stderr_output.strip().splitlines()[-10:])
+                        if tail:
+                            print(f"Nuclei stderr:\n{tail}")
+            except subprocess.TimeoutExpired:
+                print(f"Nuclei batch {i} hit timeout ({self.timeout}s), "
+                      f"killing process group and marking complete...", flush=True)
+                self._kill_process_group(proc)
+                self._warn_empty_output(scan_id, output_file, '')
                 self._mark_completed(scan_id)
-            else:
-                print(f"Nuclei scan failed with exit code {proc.returncode}; not marking checkpoint complete.")
-                if stderr_output:
-                    tail = "\n".join(stderr_output.strip().splitlines()[-10:])
-                    if tail:
-                        print(f"Nuclei stderr:\n{tail}")
-        except subprocess.TimeoutExpired:
-            print(f"Nuclei scan hit timeout ({self.timeout}s), killing process group and marking complete...")
-            self._kill_process_group(proc)
-            if os.path.exists(output_file):
-                fix_permissions(output_file)
-            self._mark_completed(scan_id)
-        except KeyboardInterrupt:
-            print("\n[!] Skipping Nuclei scan...")
-            self._kill_process_group(proc)
-            if os.path.exists(output_file):
-                fix_permissions(output_file)
-        except SystemExit:
-            if os.path.exists(output_file):
-                fix_permissions(output_file)
-            raise
-        except Exception as e:
-            print(f"An error occurred during Nuclei scan: {e}")
-            self._kill_process_group(proc)
-            if os.path.exists(output_file):
-                fix_permissions(output_file)
-        finally:
-            if has_sigquit and prev_sigquit is not None:
-                signal.signal(signal.SIGQUIT, prev_sigquit)
-            if prev_term is not None:
-                signal.signal(signal.SIGTERM, prev_term)
-            if hasattr(signal, 'SIGHUP') and prev_hup is not None:
-                signal.signal(signal.SIGHUP, prev_hup)
+            except KeyboardInterrupt:
+                print("\n[!] Skipping Nuclei scan...", flush=True)
+                self._kill_process_group(proc)
+            except SystemExit:
+                if os.path.exists(output_file):
+                    fix_permissions(output_file)
+                raise
+            except Exception as e:
+                print(f"An error occurred during Nuclei scan: {e}", flush=True)
+                self._kill_process_group(proc)
+            finally:
+                if has_sigquit and prev_sigquit is not None:
+                    signal.signal(signal.SIGQUIT, prev_sigquit)
+                if prev_term is not None:
+                    signal.signal(signal.SIGTERM, prev_term)
+                if hasattr(signal, 'SIGHUP') and prev_hup is not None:
+                    signal.signal(signal.SIGHUP, prev_hup)
+
+            print(f"batch {i}/{len(batches)} done, "
+                  f"{self._count_batch_findings(output_dir, i)} findings so far", flush=True)
 
         print("Nuclei scan phase complete.")

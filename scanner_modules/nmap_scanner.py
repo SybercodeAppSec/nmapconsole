@@ -19,7 +19,10 @@ class NmapRunner:
         self.checkpoint_file = checkpoint_file
         self.config = self._load_json(config_file)
         self.inventory = self._load_json(inventory_file)
-        self.timeout = self.config.get('nmap_timeout', 0) or 0
+        # per-phase ceiling: 600s unless the config sets nmap_timeout explicitly
+        # (explicit 0 = disabled)
+        _nt = self.config.get('nmap_timeout')
+        self.timeout = 600 if _nt is None else (int(_nt) or 0)
         self.checkpoint = self._load_checkpoint()
 
     def _load_json(self, path):
@@ -68,30 +71,38 @@ class NmapRunner:
             print("No NSE modules configured (modules_nmap is empty).")
             return
 
+        # Slow scripts (long-hanging probes like http-slowloris-check) are
+        # excluded unless explicitly re-included via config: set
+        # "nse_slow_scripts": [] to disable the exclusion list entirely.
+        slow_scripts = self.config.get('nse_slow_scripts')
+        if slow_scripts is None:
+            slow_scripts = ['http-slowloris-check']
+        slow_scripts = set(slow_scripts)
+        modules_nmap = {
+            port_str: [s for s in scripts if s not in slow_scripts]
+            for port_str, scripts in modules_nmap.items()
+        }
+        modules_nmap = {p: s for p, s in modules_nmap.items() if s}
+
+        # Flatten into an ordered phase plan so progress can be printed per phase
+        plan = []
         for port_str, scripts in modules_nmap.items():
             port = int(port_str)
-            
-            # Determine protocol (default to TCP, but check if we have UDP targets)
-            # Since NSE scripts can be protocol specific, we ideally need to know.
-            # For now, we'll run against both if targets exist, or maybe just TCP?
-            # Nmap usually handles it if we specify -p U:123,T:123 but we are running per port.
-            
-            # Let's check which protocols have targets for this port
             protocols_to_scan = []
             if port in target_groups:
                 if target_groups[port]['tcp']:
                     protocols_to_scan.append('tcp')
                 if target_groups[port]['udp']:
                     protocols_to_scan.append('udp')
-            
-            if not protocols_to_scan:
-                continue
-
             for proto in protocols_to_scan:
                 ips = target_groups[port][proto]
-                if not ips:
-                    continue
+                if ips:
+                    plan.append((port, proto, ips, scripts))
+        phase_total = len(plan)
 
+        for phase_idx, (port, proto, ips, scripts) in enumerate(plan, 1):
+            print(f"NSE phase {phase_idx}/{phase_total}: port {port} "
+                  f"({proto.upper()}, {len(ips)} hosts, {len(scripts)} scripts)", flush=True)
                 # OPSEC gate: drop brute-force-class scripts when opsec_safe
                 if self.config.get('opsec_safe'):
                     scripts = [s for s in scripts if s not in NSE_OPSEC_UNSAFE]
