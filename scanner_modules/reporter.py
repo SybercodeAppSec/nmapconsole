@@ -338,6 +338,16 @@ class HTMLReporter:
                                 if script_output and "ERROR: Script execution failed" in script_output:
                                     continue
 
+                                # Generic failure guard: a script that could not
+                                # complete its check has no verdict, and its error
+                                # text must not become a finding (smtp-open-relay
+                                # "failed to receive data: connection closed" was
+                                # exported as a Medium). Positive evidence in the
+                                # same output wins over the guard.
+                                if re.search(r'failed to receive data|connection closed|timed out|unable to connect|failed:', script_output, re.I) \
+                                   and not re.search(r'VULNERABLE|open relay|allowed|logged in|Anonymous|\[\+\]', script_output, re.I):
+                                    continue
+
                                 # Filter out explicit "NOT VULNERABLE" results
                                 if "NOT VULNERABLE" in script_output:
                                     continue
@@ -380,7 +390,6 @@ class HTMLReporter:
                                     'source': 'Nmap NSE',
                                     'module': script_id,
                                     'severity': severity,
-                                    'description': script_output,
                                     'description': script_output,
                                     'port': port_str
                                 }
@@ -576,7 +585,9 @@ class HTMLReporter:
                     # when nothing was found — that must not create a finding.
                     is_cred_echo = ':***' in line
 
-                is_negative = 'No entries found!' in line
+                is_negative = ('No entries found!' in line
+                               or 'Attack failed' in line
+                               or 'probably patched' in line)
 
                 # 5. Filter other noise
                 if 'Found NOTHING!' in line or '-Username-' in line or 'Starting' in line:
