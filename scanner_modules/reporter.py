@@ -129,6 +129,9 @@ class HTMLReporter:
                 'mssql/mssql_priv',
                 'mssql/mssql_dumper',
                 'auxiliary/scanner/msmq/cve_2023_21554_queuejumper',
+                # valid-credential accepted by a service = cred-reuse evidence
+                'smb/login', 'ldap/login', 'mssql/login', 'ftp/login',
+                'rdp/login', 'ssh/login', 'winrm/login', 'wmi/login',
             ],
             'Medium': [
                 # Nmap
@@ -515,6 +518,7 @@ class HTMLReporter:
             
             # Group lines by Host
             host_lines = {} # IP -> [lines]
+            in_traceback = False
 
             for line in lines:
                 # Skip empty lines
@@ -527,23 +531,41 @@ class HTMLReporter:
                 if re.match(r'^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]>', line):
                     continue
 
+                # 1b-c. Skip multi-line tracebacks that follow a connection ERROR:
+                # nxc logs exception bodies without its line prefix; treating them
+                # as findings produced false positives (e.g. failed anon LDAP
+                # exported as Medium adcs/get-desc-users findings). A traceback
+                # block ends at the next nxc timestamp-prefixed line.
+                if 'Traceback (most recent call last)' in line:
+                    in_traceback = True
+                    continue
+                if in_traceback:
+                    if re.match(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \| ', line):
+                        in_traceback = False
+                    else:
+                        continue
+
                 # 2. Filter informational lines
                 # filename protocol lies for dc-ldap (nxc_smb_dc_*) and winrm-compsys
                 # (smb.py content) logs, so key on the nxc "module.py:NNN - " prefix
                 if '.py:' in line and '[*]' in line:
                     continue
 
-                # 3. Filter failed attempts and errors
-                if '[-]' in line or 'ERROR' in line:
+                # 3. Filter failed attempts and errors ('- CRITICAL -' is nxc's
+                # logger level for protocol failures like "Protocol failed:
+                # Could not connect"; those lines carry no IP and became
+                # Unknown-Host evidence in the client export)
+                if '[-]' in line or 'ERROR' in line or '- CRITICAL -' in line:
                     continue
 
-                # 4. Filter auth-success lines echoing credentials (smb.py logs the
-                # cleartext password; fires for any proto/*.py content)
+                # 4. Auth-success lines echo credentials (smb.py logs the cleartext
+                # password; fires for any proto/*.py content). Redact the scanned
+                # credential but KEEP the line: which host accepted a valid login
+                # is itself evidence (silently dropping it hid e.g. RDP cred reuse
+                # on 8 hosts). Null-session echoes stay dropped (noise).
                 if '.py:' in line and '[+]' in line:
-                    # Check for \username: pattern
-                    if target_username and f"\\{target_username}:" in line:
-                        continue
-                    # Check for null user pattern (\:)
+                    if target_username:
+                        line = re.sub(rf'(\\?{re.escape(target_username)}:)\S*', r'\1***', line)
                     if "\\:" in line:
                         continue
 
