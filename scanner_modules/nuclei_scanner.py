@@ -210,7 +210,9 @@ class NucleiRunner:
         # "no templates provided" must be loud in the run log instead of
         # silently marked completed. A "<scan_id>:warn" note lands in the
         # checkpoint so the run is auditable afterwards.
-        if os.path.exists(output_file) and os.path.getsize(output_file) > 0:
+        # Legitimate zero-result runs exit 0 and leave a 0-byte file, so a
+        # 0-byte file is NOT a warning; a MISSING file (or fatal stderr) is.
+        if os.path.exists(output_file):
             return
         fatal = self._fatal_stderr_line(stderr_output) or 'no stderr fatal line captured'
         print(f"[!] WARNING: {scan_id} produced no output file. "
