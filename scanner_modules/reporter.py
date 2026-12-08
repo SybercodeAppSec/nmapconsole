@@ -609,6 +609,33 @@ class HTMLReporter:
                 ignored_shares = ['print$', 'IPC$', 'lp1', 'lp2', 'lp3', 'lp4']
                 if any(share in line for share in ignored_shares):
                     continue
+                # WRITE-only network printer queues are not unrestricted file shares:
+                # match printer vendor/driver indicators in the remark column, or
+                # unambiguous printer-driver tokens (LaserJet/PageWide/PCL/Class Driver/LBP/MFP)
+                # in the share column without matching bare vendor names like Sharp/Fax/Brother.
+                if 'shares' in module:
+                    write_match = re.search(r'(?i)\bWRITE\b(?P<remark>.*)$', line)
+                    if write_match and not re.search(r'(?i)\bREAD\b', line):
+                        remark = write_match.group('remark').strip()
+                        share_col = line[:write_match.start()]
+                        remark_is_printer = bool(
+                            remark
+                            and re.search(
+                                r'(?i)\b(?:printer|canon|laserjet|pagewide|deskjet|officejet|'
+                                r'pcl\s*6?|class\s+driver|postscript|lbp\d+|mfp|epson|'
+                                r'kyocera|ricoh|xerox|brother|konica|hp\s+color)\b',
+                                remark,
+                            )
+                        )
+                        share_is_driver = bool(
+                            re.search(
+                                r'(?i)\b(?:laserjet|pagewide|deskjet|officejet|'
+                                r'pcl\s*6?|class\s+driver|lbp\d+|mfp|printer)\b',
+                                share_col,
+                            )
+                        )
+                        if remark_is_printer or share_is_driver:
+                            continue
 
                 # Extract IP
                 ip_match = ip_pattern.search(line)
