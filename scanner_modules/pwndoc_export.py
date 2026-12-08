@@ -9,6 +9,7 @@ import html
 import json
 import os
 import re
+import unicodedata
 
 from .reporter import HTMLReporter
 from .runner import fix_permissions
@@ -19,13 +20,30 @@ CVE_PATTERN = re.compile(r'\bCVE-\d{4}-\d{4,7}\b', re.IGNORECASE)
 # 'Info' intentionally absent: export_pwndoc_findings filters Info before payload build.
 SEVERITY_PRIORITY = {'Critical': 4, 'High': 3, 'Medium': 2, 'Low': 1}
 SEVERITY_TR = {'Critical': 'kritik', 'High': 'yüksek', 'Medium': 'orta', 'Low': 'düşük', 'Info': 'bilgi'}
+PRIORITY_TR = {4: 'kritik', 3: 'yüksek', 2: 'orta', 1: 'düşük'}
+
+LOCAL_NETWORK_CATEGORY_KEY = 'yerel ag sizma testi'
+
+
+def _normalize_category(value):
+    text = str(value or '').strip().translate(str.maketrans({'ı': 'i', 'İ': 'I'}))
+    folded = ''.join(
+        ch for ch in unicodedata.normalize('NFKD', text) if not unicodedata.combining(ch)
+    )
+    return ' '.join(folded.casefold().split())
 
 # Baseline CVSSv3 vector per priority; refined by the operator in PwnDoc if needed.
+# Local network findings use AV:A and are capped at priority 3 (Yüksek) per SyberTÜRK standard.
 CVSS_VECTORS = {
     4: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H',
     3: 'CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H',
     2: 'CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:H/I:N/A:N',
     1: 'CVSS:3.1/AV:N/AC:H/PR:L/UI:R/S:U/C:L/I:N/A:N',
+}
+LOCAL_NETWORK_CVSS_VECTORS = {
+    3: 'CVSS:3.1/AV:A/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H',
+    2: 'CVSS:3.1/AV:A/AC:H/PR:L/UI:N/S:U/C:H/I:N/A:N',
+    1: 'CVSS:3.1/AV:A/AC:H/PR:L/UI:R/S:U/C:L/I:N/A:N',
 }
 
 # CVSS impact letter -> isetkisi (checkbox) option value, mirrored 1:1.
@@ -107,6 +125,71 @@ DEFAULT_CUSTOM_FIELD_DEFS = [{'_id': '650c794e4bfed19916232cd6',
               {'locale': 'en', 'value': 'Anonymous'},
               {'locale': 'en', 'value': 'Employee'},
               {'locale': 'en', 'value': 'Guest'}]},
+ {'_id': '650c774e4bfed19916232c17',
+  'fieldType': 'checkbox',
+  'label': 'isetkisi',
+  'display': 'finding',
+  'displaySub': 'Web Uygulama Sızma Testi',
+  'size': 12,
+  'offset': 0,
+  'required': True,
+  'description': 'İş Etkisi',
+  'text': [{'locale': 'tr', 'value': []}, {'locale': 'en', 'value': []}],
+  'options': [{'locale': 'tr', 'value': 'Gizlilik'},
+              {'locale': 'tr', 'value': 'Bütünlük'},
+              {'locale': 'tr', 'value': 'Erişilebilirlik'},
+              {'locale': 'en', 'value': 'Confidentiality'},
+              {'locale': 'en', 'value': 'Integrity'},
+              {'locale': 'en', 'value': 'Availability'}]},
+ {'_id': '650c78ca4bfed19916232ccd',
+  'fieldType': 'select',
+  'label': 'kokneden',
+  'display': 'finding',
+  'displaySub': 'Web Uygulama Sızma Testi',
+  'size': 12,
+  'offset': 0,
+  'required': True,
+  'description': 'Kök Neden',
+  'text': [{'locale': 'tr', 'value': ''}, {'locale': 'en', 'value': ''}],
+  'options': [{'locale': 'tr', 'value': 'Sistem Güncelleştirme Eksikliği'},
+              {'locale': 'tr', 'value': 'Yazılım Güncelleştirme Eksikliği'},
+              {'locale': 'tr', 'value': 'Girdi Kontrolü Eksikliği'},
+              {'locale': 'tr', 'value': 'Yazılım İş Mantığı Eksikliği'},
+              {'locale': 'tr', 'value': 'Şifreleme Hatası Veya Eksikliği'},
+              {'locale': 'tr', 'value': 'Kurum Çalışan Kültürü Eksikliği'},
+              {'locale': 'tr', 'value': 'Sıkılaştırma Eksikliği'}]},
+ {'_id': '650c789d4bfed19916232cc8',
+  'fieldType': 'select',
+  'label': 'erisimnoktasi',
+  'display': 'finding',
+  'displaySub': 'Web Uygulama Sızma Testi',
+  'size': 12,
+  'offset': 0,
+  'required': True,
+  'description': 'Erişim Noktası',
+  'text': [{'locale': 'tr', 'value': ''}, {'locale': 'en', 'value': ''}],
+  'options': [{'locale': 'tr', 'value': 'Kurum Ağı'},
+              {'locale': 'tr', 'value': 'İnternet'},
+              {'locale': 'tr', 'value': 'Şube Ağı'},
+              {'locale': 'en', 'value': 'Compony Network'},
+              {'locale': 'en', 'value': 'Internet'},
+              {'locale': 'en', 'value': 'Intranet'}]},
+ {'_id': '650c77f04bfed19916232c8d',
+  'fieldType': 'select',
+  'label': 'kullaniciprofili',
+  'display': 'finding',
+  'displaySub': 'Web Uygulama Sızma Testi',
+  'size': 12,
+  'offset': 0,
+  'required': True,
+  'description': 'Kullanıcı Profili',
+  'text': [{'locale': 'en', 'value': ''}, {'locale': 'tr', 'value': ''}],
+  'options': [{'locale': 'tr', 'value': 'Anonim'},
+              {'locale': 'tr', 'value': 'Personel'},
+              {'locale': 'tr', 'value': 'Misafir'},
+              {'locale': 'en', 'value': 'Anonymous'},
+              {'locale': 'en', 'value': 'Employee'},
+              {'locale': 'en', 'value': 'Guest'}]},
  {'_id': '650c74614bfed19916232ab3',
   'fieldType': 'text',
   'label': 'basari_durumu',
@@ -169,11 +252,19 @@ def _collect_groups(firm_dir, kinds):
     return reporter.data['vulns']
 
 
+def _is_local_network(category):
+    return _normalize_category(category) == LOCAL_NETWORK_CATEGORY_KEY
+
+
 def _build_payload(group, category, settings):
     title = str(group.get('title') or 'Bilinmeyen Bulgu')
     severity = group.get('severity') or ''
+    local_network = _is_local_network(category)
     priority = severity_to_priority(severity)
-    cvss_vector = CVSS_VECTORS[priority]
+    if local_network and priority > 3:
+        priority = 3
+    vector_map = LOCAL_NETWORK_CVSS_VECTORS if local_network else CVSS_VECTORS
+    cvss_vector = vector_map[priority]
     impacts = _impact_options(cvss_vector)
 
     hosts = []
@@ -195,7 +286,7 @@ def _build_payload(group, category, settings):
     targets = ', '.join(sorted(hosts)) if hosts else 'hedef sistemler'
     evidence = ' | '.join(evidence_parts)
     esc = html.escape
-    sev_tr = SEVERITY_TR.get(severity, 'orta')
+    sev_tr = PRIORITY_TR.get(priority, SEVERITY_TR.get(severity, 'orta'))
 
     description_html = (
         f'<p>{esc(title)} başlıklı bulgu, hedef ağ içerisindeki sistem ve servislerde varlığı '
@@ -210,10 +301,13 @@ def _build_payload(group, category, settings):
         'değerlendirilmiştir.</p>'
     )
     remediation_html = (
-        f'<p>{esc(title)} zafiyetinin etkisinin ortadan kaldırılması için ilgili yazılım/servis '
-        'üreticisinin yayınladığı güvenlik güncellemelerinin eksiksiz uygulanması, etkilenen '
-        'servisler üzerinde güvenli yapılandırma (sıkılaştırma) prensiplerinin devreye alınması '
-        've bulguların periyodik aralıklarla yeniden test edilmesi önerilmektedir.</p>'
+        f'<p>• <strong>Güvenlik güncellemelerini uygulayın:</strong> {esc(title)} zafiyetini '
+        'gidermek amacıyla ilgili yazılım ve servis üreticisinin yayımladığı güncel güvenlik '
+        'yamalarını eksiksiz şekilde yükleyin.</p>'
+        '<p>• <strong>Servis yapılandırmalarını sıkılaştırın:</strong> Etkilenen sistemlerde en az '
+        'ayrıcalık ilkesi ve güvenli yapılandırma (sıkılaştırma) standartlarını devreye alın.</p>'
+        '<p>• <strong>Doğrulama testi gerçekleştirin:</strong> Yapılandırma ve yama '
+        'uygulamalarının ardından zafiyetin kapandığını yeniden test ederek doğrulayın.</p>'
     )
     poc_html = (
         f'<p>Yapılan çalışmalarda, {esc(targets)} üzerinde {esc(title)} tespit edilmiştir.'
@@ -229,8 +323,12 @@ def _build_payload(group, category, settings):
         'kullaniciprofili': settings.get('kullaniciprofili') or 'Anonim',
         'basari_durumu': 'Başarılı',
     }
+    normalized_category = _normalize_category(category)
     custom_fields = []
     for definition in DEFAULT_CUSTOM_FIELD_DEFS:
+        display_sub = _normalize_category(definition.get('displaySub'))
+        if display_sub and normalized_category and display_sub != normalized_category:
+            continue
         # PwnDoc-NG create/update API: entry = {customField: <def>, text: <string|array>}.
         # Nested 'value' is read-only server-side; raw 'value' keys are silently dropped.
         custom_fields.append({
